@@ -72,17 +72,27 @@ fn events(rows: &[Event]) -> Vec<Value> {
 impl Output {
     pub fn render(self, demo: bool, json: bool) -> String {
         if json {
-            return match self {
-                Self::Info(text)=>json!({"text":text}),
-                Self::Login=>json!({"demo":demo,"saved":!demo}),
-                Self::List(window,next)=>{
-                    let mut value=json!({"demo":demo,"truncated":window.truncated,"connected_partial":window.connected_partial});
-                    if next {value["event"]=json!(window.events.first().map(event))}
-                    else {value["events"]=json!(events(&window.events))}
+            let value = match self {
+                Self::Info(text) => json!({"text": text}),
+                Self::Login => json!({"demo": demo, "saved": !demo}),
+                Self::List(window, next) => {
+                    let mut value = json!({
+                        "demo": demo,
+                        "truncated": window.truncated,
+                        "connected_partial": window.connected_partial
+                    });
+                    if next {
+                        value["event"] = json!(window.events.first().map(event));
+                    } else {
+                        value["events"] = json!(events(&window.events));
+                    }
                     value
-                },
-                Self::Booked(e,conflicts)=>json!({"demo":demo,"event":event(&e),"conflicts":events(&conflicts)}),
-            }.to_string();
+                }
+                Self::Booked(e, conflicts) => json!({
+                    "demo": demo, "event": event(&e), "conflicts": events(&conflicts)
+                }),
+            };
+            return value.to_string();
         }
         let prefix = if demo { "[demo] " } else { "" };
         match self {
