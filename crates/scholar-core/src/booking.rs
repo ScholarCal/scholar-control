@@ -35,6 +35,7 @@ pub struct Agenda<C> {
     calendar: C,
     observers: Vec<Rc<dyn Observer>>,
     failures: usize,
+    announced: std::collections::HashSet<Uuid>,
 }
 impl<C: Calendar> Agenda<C> {
     pub fn new(calendar: C) -> Self {
@@ -42,6 +43,7 @@ impl<C: Calendar> Agenda<C> {
             calendar,
             observers: vec![],
             failures: 0,
+            announced: Default::default(),
         }
     }
     pub fn calendar(&self) -> &C {
@@ -61,6 +63,9 @@ impl<C: Calendar> Agenda<C> {
     }
     pub fn schedule(&mut self, request: &EventRequest, force: bool) -> Result<Event> {
         let event = self.calendar.create_event(request, force)?;
+        if !self.announced.insert(request.idempotency_key) {
+            return Ok(event);
+        }
         let before = self.observers.len();
         self.observers.retain(|o| o.booked(&event).is_ok());
         self.failures += before - self.observers.len();
@@ -192,7 +197,9 @@ mod tests {
         let make = || EventRequest::new("L\nab".into(), first.start, first.end, None).unwrap();
         assert!(agenda.schedule(&make(), false).is_err());
         assert!(!path.exists());
-        agenda.schedule(&make(), true).unwrap();
+        let retry = make();
+        agenda.schedule(&retry, true).unwrap();
+        agenda.schedule(&retry, true).unwrap();
         agenda.schedule(&make(), true).unwrap();
         assert_eq!(failing.0.get(), 1);
         assert_eq!(agenda.take_observer_failures(), 1);

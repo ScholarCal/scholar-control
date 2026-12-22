@@ -187,6 +187,10 @@ fn missing_scope_stops_writes() {
         Err(Error::MissingScope("agent:write"))
     );
     h.join().unwrap();
+    assert_eq!(
+        c.create_event(&request(), true),
+        Err(Error::MissingScope("agent:write"))
+    );
 }
 
 #[test]

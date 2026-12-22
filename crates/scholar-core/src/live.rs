@@ -98,6 +98,9 @@ impl LiveCalendar {
                 return Err(Error::InvalidKey);
             }
             403 => {
+                if write {
+                    self.session.deny_writes()
+                }
                 return Err(Error::MissingScope(if write {
                     "agent:write"
                 } else {

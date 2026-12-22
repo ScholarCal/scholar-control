@@ -29,17 +29,19 @@ impl fmt::Debug for Session {
 fn entry() -> Result<keyring::Entry> {
     keyring::Entry::new("scholarcal-control", "scholarcal.com").map_err(|_| Error::Keychain)
 }
+fn read_entry(entry: &keyring::Entry) -> Result<Option<String>> {
+    match entry.get_password() {
+        Ok(value) => Ok(Some(value)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(_) => Err(Error::Keychain),
+    }
+}
+
 impl Session {
     pub fn load(access: Access) -> Result<Self> {
-        Self::resolve(
-            std::env::var("SCHOLARCAL_API_KEY").ok(),
-            access,
-            || match entry()?.get_password() {
-                Ok(value) => Ok(Some(value)),
-                Err(keyring::Error::NoEntry) => Ok(None),
-                Err(_) => Err(Error::Keychain),
-            },
-        )
+        Self::resolve(std::env::var("SCHOLARCAL_API_KEY").ok(), access, || {
+            read_entry(&entry()?)
+        })
     }
     fn resolve(
         env: Option<String>,
@@ -64,9 +66,20 @@ impl Session {
         Ok(())
     }
     pub fn save(&self) -> Result<()> {
+        if !self.is_connected() {
+            return Err(Error::Disconnected);
+        }
+        self.save_to(&entry()?)
+    }
+    fn save_to(&self, entry: &keyring::Entry) -> Result<()> {
         self.with_credential(false, |key| {
-            entry()?.set_password(key).map_err(|_| Error::Keychain)
+            entry.set_password(key).map_err(|_| Error::Keychain)
         })
+    }
+    pub(super) fn deny_writes(&self) {
+        if let Some(credential) = self.0.borrow_mut().as_mut() {
+            credential.access = Access::ReadOnly
+        }
     }
     pub fn disconnect(&self) {
         self.0.take();
@@ -121,6 +134,18 @@ mod tests {
             Session::resolve(None, Access::ReadOnly, || Err(Error::Keychain)).unwrap_err(),
             Error::Keychain
         );
+    }
+    #[test]
+    fn keychain_round_trip() {
+        let entry =
+            keyring::Entry::new_with_credential(Box::<keyring::mock::MockCredential>::default());
+        assert!(read_entry(&entry).unwrap().is_none());
+        let s = Session::default();
+        s.connect(format!("sc-{}", Uuid::new_v4()), Access::ReadOnly)
+            .unwrap();
+        s.save_to(&entry).unwrap();
+        let restored = Session::resolve(None, Access::ReadOnly, || read_entry(&entry)).unwrap();
+        assert!(restored.authorization(false).unwrap() == s.authorization(false).unwrap());
     }
     #[test]
     fn validation_and_disconnect() {
