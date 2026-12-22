@@ -25,6 +25,10 @@ pub enum Error {
     Keychain,
     MissingScope(&'static str),
     Conflict(Vec<Event>),
+    /// An earlier attempt with this request is still running. Retry it unchanged.
+    InProgress,
+    /// The request already completed and its event was deleted since.
+    EventGone,
     RateLimited,
     Http(u16),
     Network,
@@ -41,6 +45,10 @@ impl fmt::Display for Error {
             Self::Keychain => "Could not access the system keychain.",
             Self::MissingScope(scope) => return write!(f, "Required scope: {scope}"),
             Self::Conflict(_) => "That time overlaps an event already on the calendar.",
+            Self::InProgress => "That booking is still being processed. Try again in a moment.",
+            Self::EventGone => {
+                "That booking already went through, but the event was deleted since."
+            }
             Self::RateLimited => "ScholarCal rate limit reached. Try again later.",
             Self::Http(code) => return write!(f, "ScholarCal returned HTTP {code}"),
             Self::Network => "Could not reach ScholarCal.",

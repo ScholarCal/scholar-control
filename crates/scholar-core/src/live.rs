@@ -29,7 +29,7 @@ struct Rows {
 
 #[derive(Deserialize)]
 struct Created {
-    data: Event,
+    data: Option<Event>,
 }
 #[derive(Deserialize)]
 struct Conflict {
@@ -125,6 +125,11 @@ impl LiveCalendar {
             Ok(())
         })?;
         if status == 409 {
+            match value.get("code").and_then(Value::as_str) {
+                Some("COMMAND_IN_PROGRESS") => return Err(Error::InProgress),
+                Some(_) => return Err(Error::Http(status)),
+                None => {}
+            }
             let body: Conflict = serde_json::from_value(value).map_err(|_| Error::BadResponse)?;
             return Err(Error::Conflict(body.conflicts));
         }
@@ -173,7 +178,9 @@ impl Calendar for LiveCalendar {
             .client
             .post(format!("{}/events", self.base))
             .json(&body);
-        Ok(self.send::<Created>(request, true)?.data)
+        self.send::<Created>(request, true)?
+            .data
+            .ok_or(Error::EventGone)
     }
 }
 

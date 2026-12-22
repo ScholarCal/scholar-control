@@ -226,3 +226,29 @@ fn offline_and_https_only() {
     c.base = local;
     assert!(c.client.get(&c.base).send().unwrap_err().is_builder());
 }
+
+#[test]
+fn retries_report_running_reused_and_deleted_bookings() {
+    let (mut c, h) = fake(
+        Access::ReadWrite,
+        vec![
+            (
+                409,
+                json!({"error":"busy","code":"COMMAND_IN_PROGRESS"}).to_string(),
+            ),
+            (
+                409,
+                json!({"error":"reused","code":"IDEMPOTENCY_KEY_REUSED"}).to_string(),
+            ),
+            (
+                200,
+                json!({"success":true,"idempotent":true,"data":null}).to_string(),
+            ),
+        ],
+    );
+    let r = request();
+    for expected in [Error::InProgress, Error::Http(409), Error::EventGone] {
+        assert_eq!(c.create_event(&r, false), Err(expected));
+    }
+    h.join().unwrap();
+}
