@@ -53,3 +53,58 @@ Failures contain `code` (numeric exit status), `error` (human-readable string) a
 | 5 | Booking still in progress |
 | 6 | Booking completed but the event was subsequently deleted |
 | 7 | Confirmation declined or interrupted by end of input |
+
+## Free time, notes and assistant requests
+
+```sh
+scholar free --for 90m
+scholar note "Review chapter 4 before lab"
+scholar ask "Schedule a 90-minute lab review tomorrow afternoon"
+scholar undo WORKFLOW_ID
+```
+
+All four commands support `--demo` and `--json`. In this group, `free` uses
+`agent:read`. The other three require `agent:write`. A known read-only session
+blocks writes locally. The public API has no scope lookup for a newly loaded key.
+
+- `free --for 90m` lists whole gaps of at least 90 minutes, starting no earlier
+  than the next minute. Positive whole hours such as `2h` also work. The search
+  covers today and the next six working-hour windows in the owner's time zone,
+  including overnight hours. Missing settings default to 09:00–21:00 and the
+  computer's time zone. Results display in computer-local time. The availability
+  route only includes fully contained owner events. The query adds a week on
+  each side, so very long events spanning those boundaries can still be missed.
+  If either coverage flag is true, even an empty result may be wrong.
+- `note TEXT` saves Markdown immediately. Its first nonblank line supplies the
+  title, up to the service's 300 UTF-16 unit limit.
+- `ask MESSAGE [--yes]` shows the requested change and asks before sending it.
+  The server can write on the first request and offers no preview-only mode.
+  Review the returned stage and status. A proposal, clarification or running
+  workflow does not mean the request completed. Scholar sends no follow-up
+  confirmation automatically.
+- `undo WORKFLOW_ID [--yes]` asks before canceling events created by a completed
+  workflow. Use the workflow UUID printed by ask within seven days of creation.
+  Direct event changes without a workflow ID cannot be undone this way.
+  Partial undo exits 1 and lists canceled and failed event IDs.
+
+For ask and undo, `--yes` authorizes the operation without a prompt. JSON and
+noninteractive use require it (exit 2 if missing). Declining exits 7.
+For scripted retries, append `--request-id UUID` to note or ask on the first
+attempt and use the same UUID and text on retry. Otherwise each invocation
+generates a fresh UUID. Notes use `client_mutation_id` and ask uses
+`idempotency_key`. The scheduler can replay completed event commands, but
+workflow replay is not guaranteed. Check the calendar before repeating an
+uncertain request. The CLI never automatically retries these writes.
+
+JSON successes include `demo` and the following fields.
+
+| Command | Other success fields |
+| --- | --- |
+| free | `slots` array of objects with RFC 3339 `start` and `end`, plus `truncated` and `connected_partial` booleans |
+| note | `note` object with string `id` and `title` |
+| ask | `stage` string and nullable `status`, `assistant_message`, `workflow_id`, `event_id`, `steps` array and `intent` object |
+| undo | `workflow_id` string and `canceled_event_ids` string array |
+
+Errors use the existing stderr JSON shape. Allowance exhaustion exits 1 and
+shows the local reset time with UTC offset when provided. Some credit errors
+omit the reset. An ordinary rate limit reports throttling separately.

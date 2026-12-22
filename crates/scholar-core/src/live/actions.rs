@@ -14,6 +14,12 @@ impl Action {
             id: Uuid::new_v4(),
         }
     }
+    pub fn with_request_id(text: String, id: Uuid) -> Self {
+        Self { text, id }
+    }
+    pub fn message(&self) -> &str {
+        &self.text
+    }
     fn title(&self) -> String {
         let mut length = 0;
         self.text
@@ -124,7 +130,12 @@ impl LiveCalendar {
     }
 
     pub fn note(&self, action: &Action) -> Result<Note> {
-        let value=self.post_action("notes",Some(json!({"title":action.title(),"markdown":action.text,"client_mutation_id":action.id})))?;
+        let body = json!({
+            "title": action.title(),
+            "markdown": action.text,
+            "client_mutation_id": action.id
+        });
+        let value = self.post_action("notes", Some(body))?;
         if value["success"] != true {
             return Err(Error::BadResponse);
         }

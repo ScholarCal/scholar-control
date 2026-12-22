@@ -5,8 +5,8 @@ use uuid::Uuid;
 
 pub enum Task {
     Free(u32),
-    Note(String),
-    Ask(String, bool),
+    Note(Action),
+    Ask(Action, bool),
     Undo(Uuid, bool),
 }
 
@@ -18,6 +18,20 @@ pub fn parse(args: &[&str]) -> Result<Task> {
         } else {
             Ok(s.to_owned())
         }
+    };
+    let (args, request_id) = match args {
+        ["ask" | "note", .., "--request-id", id] => (
+            &args[..args.len() - 2],
+            Some(id.parse().map_err(|_| invalid())?),
+        ),
+        _ => (args, None),
+    };
+    let action = |body, max| -> Result<Action> {
+        let body = text(body, max)?;
+        Ok(match request_id {
+            Some(id) => Action::with_request_id(body, id),
+            None => Action::new(body),
+        })
     };
     match args {
         ["free", "--for", duration] => {
@@ -34,9 +48,9 @@ pub fn parse(args: &[&str]) -> Result<Task> {
                 .ok_or_else(invalid)?;
             Ok(Task::Free(minutes))
         }
-        ["note", body] => Ok(Task::Note(text(body, 1_000_000)?)),
+        ["note", body] => Ok(Task::Note(action(body, 1_000_000)?)),
         ["ask", s] | ["ask", s, "--yes"] | ["ask", "--yes", s] => {
-            Ok(Task::Ask(text(s.trim(), 8000)?, args.len() == 3))
+            Ok(Task::Ask(action(s.trim(), 8000)?, args.len() == 3))
         }
         ["undo", id] | ["undo", id, "--yes"] | ["undo", "--yes", id] => Ok(Task::Undo(
             id.parse().map_err(|_| invalid())?,
@@ -59,7 +73,8 @@ impl Task {
                 ));
             }
             Self::Ask(message, false) => format!(
-                "Plan requested: {message:?}\nScholarCal may apply changes immediately. No server preview is available. Send this request?"
+                "Plan requested: {:?}\nScholarCal may apply changes immediately. No server preview is available. Send this request?",
+                message.message()
             ),
             Self::Undo(id, false) => format!("Cancel all events created by workflow {id}?"),
         };
@@ -77,22 +92,16 @@ pub fn run(task: Task, demo: bool, json: bool) -> Result<Output> {
         } else {
             LiveCalendar::new(Session::load(access)?)?.free(n)?
         }),
-        Task::Note(s) => {
-            let action = Action::new(s);
-            Report::Note(if demo {
-                DemoCalendar::new()?.note(&action)?
-            } else {
-                LiveCalendar::new(Session::load(access)?)?.note(&action)?
-            })
-        }
-        Task::Ask(s, _) => {
-            let action = Action::new(s);
-            Report::Ask(if demo {
-                DemoCalendar::new()?.ask(&action)?
-            } else {
-                LiveCalendar::new(Session::load(access)?)?.ask(&action)?
-            })
-        }
+        Task::Note(action) => Report::Note(if demo {
+            DemoCalendar::new()?.note(&action)?
+        } else {
+            LiveCalendar::new(Session::load(access)?)?.note(&action)?
+        }),
+        Task::Ask(action, _) => Report::Ask(if demo {
+            DemoCalendar::new()?.ask(&action)?
+        } else {
+            LiveCalendar::new(Session::load(access)?)?.ask(&action)?
+        }),
         Task::Undo(id, _) => Report::Undo(if demo {
             DemoCalendar::new()?.undo(id)?
         } else {
@@ -187,7 +196,7 @@ impl Report {
 
 #[test]
 fn preview_precedes_consent() {
-    let task = Task::Ask("Schedule lab\nFriday".into(), false);
+    let task = Task::Ask(Action::new("Schedule lab\nFriday".into()), false);
     let result = task.authorize(true, |q| {
         assert!(q.contains("Schedule lab\\nFriday") && q.contains("immediately"));
         Err(Failure::new(7, "no"))

@@ -218,3 +218,18 @@ fn planning_refusals_are_noninteractive() {
         );
     }
 }
+
+#[test]
+fn request_ids_are_validated_before_submission() {
+    for command in [&["ask", "Study", "--yes"][..], &["note", "Study"]] {
+        let args = [command, &["--demo", "--json", "--request-id"]].concat();
+        assert_eq!(
+            run(&[args.as_slice(), &["bad"]].concat()).status.code(),
+            Some(2)
+        );
+        assert_eq!(
+            data(&[args.as_slice(), &["00000000-0000-4000-8000-000000000001"]].concat())["demo"],
+            true
+        );
+    }
+}

@@ -31,8 +31,8 @@ Usage: scholar [OPTIONS] COMMAND
   login [--stdin]          Verify and save a key
   today | week | next      Local events or the next start within seven days
   free --for 90m           Find gaps in working hours
-  note TEXT                Save Markdown
-  ask MESSAGE [--yes]      Send a request that may immediately change the calendar
+  note TEXT [--request-id UUID]    Save Markdown
+  ask MESSAGE [--yes] [--request-id UUID]    May change the calendar immediately
   undo WORKFLOW_ID [--yes] Cancel workflow-created events within seven days
   add TITLE DAY TIME [--minutes N] [--location PLACE] [--yes] [--force]
 
