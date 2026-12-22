@@ -112,6 +112,22 @@ pub struct EventRequest {
     location: Option<String>,
     idempotency_key: Uuid,
 }
+impl fmt::Display for EventRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} to {}  {}",
+            self.start.format("%F %R %:z"),
+            self.end.format("%F %R %:z"),
+            clean(&self.title)
+        )?;
+        if let Some(location) = &self.location {
+            write!(f, " at {}", clean(location))?;
+        }
+        Ok(())
+    }
+}
+
 impl EventRequest {
     pub fn new(
         title: String,

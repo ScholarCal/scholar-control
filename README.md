@@ -42,3 +42,5 @@ these commands from the repository root to build and try the client locally.
 cargo run --locked -p scholar -- --help
 cargo run --locked -p scholar -- --version
 ```
+
+For the Rust one-line calendar commands, see the [command reference](docs/commands.md).

@@ -44,3 +44,129 @@ fn invalid_arguments_are_never_echoed() {
         assert!(!error.contains("unknown"));
     }
 }
+
+use serde_json::{Value, json};
+
+fn success(args: &[&str]) -> String {
+    let output = run(args);
+    assert!(output.status.success(), "{args:?}");
+    assert!(output.stderr.is_empty());
+    String::from_utf8(output.stdout).unwrap()
+}
+
+fn data(args: &[&str]) -> Value {
+    serde_json::from_str(&success(args)).unwrap()
+}
+
+#[test]
+fn login_text_json_and_rejected_input() {
+    assert_eq!(success(&["login", "--demo"]), "Demo mode. No key saved.\n");
+    assert_eq!(
+        data(&["--demo", "login", "--json"]),
+        json!({"demo":true,"saved":false})
+    );
+    for args in [
+        &["login", "unexpected", "--json"][..],
+        &["login", "--stdin", "--json"],
+    ] {
+        let out = run(args);
+        assert!(out.stdout.is_empty());
+        let error: Value = serde_json::from_slice(&out.stderr).unwrap();
+        assert_eq!(error["code"], out.status.code().unwrap());
+        assert!(!error.to_string().contains("unexpected"));
+        assert_eq!(
+            out.status.code(),
+            Some(if args[1] == "--stdin" { 3 } else { 2 })
+        );
+    }
+}
+
+#[test]
+fn today_and_week_text_and_json() {
+    for (cmd, count) in [("today", 2), ("week", 6)] {
+        let text = success(&[cmd, "--demo"]);
+        assert_eq!(text.lines().count(), count);
+        assert!(text.contains("Feed the animals"));
+        let result = data(&["--json", cmd, "--demo"]);
+        assert_eq!(result["events"].as_array().unwrap().len(), count);
+        assert_eq!(result["events"][0]["title"], "Feed the animals");
+        assert_eq!(result["truncated"], false);
+        assert_eq!(result["connected_partial"], false);
+        assert_eq!(result["demo"], true);
+    }
+}
+
+#[test]
+fn next_text_and_json() {
+    let text = success(&["next", "--demo"]);
+    assert!(text.starts_with("[demo] "));
+    assert_eq!(text.lines().count(), 1);
+    let result = data(&["next", "--demo", "--json"]);
+    assert!(result["event"]["title"].is_string());
+    assert!(result.get("events").is_none());
+    assert_eq!(result["connected_partial"], false);
+}
+
+#[test]
+fn add_text_and_json() {
+    let text = success(&["--demo", "add", "Lab", "today", "2pm", "--yes"]);
+    assert!(text.starts_with("[demo] Booked "));
+    assert!(text.contains("02:00 PM - 03:00 PM"));
+    let result = data(&[
+        "--demo", "add", "Lab", "tue", "2pm", "--yes", "--force", "--json",
+    ]);
+    assert_eq!(result["event"]["title"], "Lab");
+    assert!(
+        result["event"]["start"]
+            .as_str()
+            .unwrap()
+            .contains("T14:00")
+    );
+}
+
+#[test]
+fn conflict_requires_force_and_piped_add_requires_yes() {
+    let mut args = vec!["--demo", "add", "Lab", "today", "17:00"];
+    for flags in [&[][..], &["--force"], &["--json"]] {
+        let out = run(&[args.as_slice(), flags].concat());
+        assert_eq!(out.status.code(), Some(2));
+        assert!(out.stdout.is_empty());
+        assert!(String::from_utf8(out.stderr).unwrap().contains("--yes"));
+    }
+    args.push("--yes");
+    let out = run(&args);
+    assert_eq!(out.status.code(), Some(4));
+    assert!(out.stdout.is_empty());
+    assert!(
+        String::from_utf8(out.stderr)
+            .unwrap()
+            .contains("Feed the animals")
+    );
+    args.push("--json");
+    let out = run(&args);
+    let error: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(error["code"], 4);
+    assert_eq!(error["conflicts"][0]["title"], "Feed the animals");
+    args.push("--force");
+    let booked = data(&args);
+    assert_eq!(booked["conflicts"], error["conflicts"]);
+    assert_eq!(booked["event"]["id"], "event 7");
+}
+
+#[cfg(unix)]
+#[test]
+fn local_clock_changes() {
+    let add = |date: &str, time: &str| {
+        Command::new(env!("CARGO_BIN_EXE_scholar"))
+            .env("TZ", "America/New_York")
+            .args(["--demo", "add", "Lab", date, time, "--yes", "--json"])
+            .output()
+            .unwrap()
+    };
+    let out = add("2026-03-08", "01:30");
+    let result: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(result["event"]["start"], "2026-03-08T01:30:00-05:00");
+    assert_eq!(result["event"]["end"], "2026-03-08T03:30:00-04:00");
+    assert_eq!(add("2026-03-08", "02:30").status.code(), Some(2));
+    assert_eq!(add("2026-11-01", "01:30").status.code(), Some(2));
+}

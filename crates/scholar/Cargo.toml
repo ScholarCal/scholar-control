@@ -6,3 +6,6 @@ publish.workspace = true
 
 [dependencies]
 scholar-core = { path = "../scholar-core" }
+chrono = "0.4"
+rpassword = "7"
+serde_json = "1"
