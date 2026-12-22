@@ -1,6 +1,7 @@
 mod args;
 mod output;
 mod planning;
+mod screen;
 
 use args::Command;
 use chrono::{Days, Local};
@@ -19,6 +20,8 @@ type Result<T> = std::result::Result<T, Failure>;
 const HELP: &str = "ScholarCal terminal client
 
 Usage: scholar [OPTIONS]
+
+With no command, open the full-screen week and agenda in a terminal.
 
 Options:
   -h, --help     Print help
@@ -178,6 +181,19 @@ fn main() -> ExitCode {
         .filter(|arg| *arg != "--json" && *arg != "--demo")
         .map(|arg| arg.to_str())
         .collect();
+    if words.as_deref() == Some(&[])
+        && !json
+        && io::stdin().is_terminal()
+        && io::stdout().is_terminal()
+    {
+        return match screen::run(demo) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => {
+                eprintln!("Could not run the terminal view.");
+                ExitCode::FAILURE
+            }
+        };
+    }
     match words
         .ok_or_else(|| Failure::usage(args::USAGE))
         .and_then(|words| run(&words, demo, json))

@@ -108,3 +108,13 @@ JSON successes include `demo` and the following fields.
 Errors use the existing stderr JSON shape. Allowance exhaustion exits 1 and
 shows the local reset time with UTC offset when provided. Some credit errors
 omit the reset. An ordinary rate limit reports throttling separately.
+
+## Full-screen week and agenda
+
+Run `scholar` with terminal input and output, or `scholar --demo` to practice with invented events. With either stream redirected, both commands print help. Use `--help` for help in a terminal. Set `NO_COLOR` to disable color. For screen readers, the one-line commands above provide plain text.
+
+- Left and Right select a day in the seven days starting today. Up and Down select an event. Enter opens details and Esc returns.
+- Press `a` to book on the selected day. Tab between title, local time, duration and location. Press Enter to review, then `y` to submit. A conflict requires a second `y` to allow overlap. Press Esc to cancel before submitting.
+- Press `r` to refresh or retry a failed request. A booking retry uses the same request, even after approving an overlap. If you quit during booking, check the calendar before starting another booking.
+- Viewing uses read access. Booking needs `agent:write`. If access is denied, quit and restart after updating permissions or logging in again.
+- Press `q` outside text entry or Ctrl+C anywhere to quit.

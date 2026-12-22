@@ -9,12 +9,17 @@ fn run(args: &[&str]) -> Output {
 
 #[test]
 fn help_lists_supported_options() {
-    for args in [&[][..], &["--help"], &["-h"]] {
+    for args in [&[][..], &["--demo"], &["--help"], &["-h"]] {
         let output = run(args);
         assert!(output.status.success());
         assert!(output.stderr.is_empty());
         let help = String::from_utf8(output.stdout).unwrap();
-        for text in ["Usage: scholar", "--help", "--version"] {
+        for text in [
+            "Usage: scholar",
+            "--help",
+            "--version",
+            "full-screen week and agenda",
+        ] {
             assert!(help.contains(text));
         }
     }

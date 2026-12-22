@@ -165,14 +165,12 @@ impl Report {
                         .map(|s| format!(" ({s})"))
                         .unwrap_or_default()
                 ));
-                if let Some(message) = plan.assistant_message {
+                // Raw details are only useful when there is no answer in words. --json keeps them.
+                if let Some(message) = plan.assistant_message.filter(|m| !m.trim().is_empty()) {
                     lines.push(message)
-                }
-                if let Some(intent) = plan.intent {
-                    lines.push(intent.to_string())
-                }
-                for step in plan.steps.unwrap_or_default() {
-                    lines.push(step.to_string())
+                } else {
+                    let steps = plan.steps.unwrap_or_default();
+                    lines.extend(plan.intent.iter().chain(&steps).map(Value::to_string));
                 }
                 if let Some(event) = plan.event_id {
                     lines.push(format!("Event: {event}"))
@@ -206,4 +204,16 @@ fn preview_precedes_consent() {
         task.authorize(true, |_| Ok(())),
         Ok(Access::ReadWrite)
     ));
+}
+
+#[test]
+fn ask_text_prefers_words_over_raw_details() {
+    let text = |message: Option<&str>| {
+        let plan = json!({"stage":"committed","status":null,"assistant_message":message,
+            "workflow_id":null,"event_id":null,"steps":[{"action":"create_event"}],"intent":null});
+        Report::Ask(serde_json::from_value(plan).unwrap()).text("")
+    };
+    let words = text(Some("Booked your lab review."));
+    assert!(words.contains("Booked your lab review.") && !words.contains("create_event"));
+    assert!(text(None).contains("create_event"));
 }
