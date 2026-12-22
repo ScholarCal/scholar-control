@@ -1,0 +1,180 @@
+---
+title: ScholarCal Control - scholarcalcontrol.py UML Class Diagram
+---
+classDiagram
+    direction TB
+
+    %% ===================== DOMAIN =====================
+    class Event {
+        +id: str
+        +title: str
+        +start: datetime
+        +end: datetime
+        +duration_minutes() int
+        +__str__() str
+    }
+
+    class EventRequest {
+        +title: str
+        +start: datetime
+        +end: datetime
+        +location: str?
+    }
+
+    %% ============ CREATIONAL: SINGLETON ===============
+    class ScholarCalSession {
+        <<Singleton>>
+        -_instance: ScholarCalSession$
+        +BASE_URL: str$
+        -_api_key: str
+        +__new__(cls) ScholarCalSession$
+        +connect(api_key: str) void
+        +disconnect() void
+        +connect_interactive() bool
+        +save_key_to_env_file(filename: str) str
+        +auth_header() dict
+        +is_connected() bool
+    }
+    note for ScholarCalSession "One instance for the whole process.<br/>__new__ caches it on the class; state<br/>arrives via connect() because __init__<br/>would re-run on every call."
+
+    %% ============ STRUCTURAL: ADAPTER =================
+    class CalendarPort {
+        <<interface>>
+        +list_events(start: datetime, end: datetime) List~Event~*
+        +create_event(request: EventRequest, force: bool) Event*
+    }
+
+    class LiveScholarCalAdapter {
+        -_session: ScholarCalSession
+        -_to_api(moment: datetime) str$
+        -_to_event(row: dict) Event$
+        -_from_api(text: str) datetime$
+        -_request(method: str, path: str, params: dict, body: dict) dict
+        -_raise_for_status(error: HTTPError) void$
+        +list_events(start: datetime, end: datetime) List~Event~
+        +create_event(request: EventRequest, force: bool) Event
+    }
+    note for LiveScholarCalAdapter "ADAPTER. The only class that knows<br/>URLs, JSON, bearer tokens and ISO-8601.<br/>Adaptee = scholarcal.com HTTP API."
+
+    class FakeScholarCalAdapter {
+        -_events: List~Event~
+        -_next_id: int
+        -_seed_demo_week() List~Event~
+        +list_events(start: datetime, end: datetime) List~Event~
+        +create_event(request: EventRequest, force: bool) Event
+    }
+    note for FakeScholarCalAdapter "Second implementation: in-memory<br/>preview data, no network or account.<br/>This is what makes CalendarPort<br/>an abstraction and not decoration."
+
+    %% ============ BEHAVIORAL: OBSERVER ================
+    class Observer {
+        <<interface>>
+        +update(event_name: str, payload) void*
+    }
+
+    class BookingSubject {
+        -_observers: List~Observer~
+        +subscribe(observer: Observer) void
+        +unsubscribe(observer: Observer) void
+        +notify(event_name: str, payload) void
+    }
+    note for BookingSubject "SUBJECT. Never names a concrete<br/>observer, so a new reaction is a new<br/>class plus one subscribe() call."
+
+    class TerminalNotifier {
+        +update(event_name: str, payload) void
+    }
+
+    class AuditLogObserver {
+        +path: str
+        +update(event_name: str, payload) void
+    }
+
+    %% ============ BEHAVIORAL: COMMAND =================
+    class MenuOption {
+        <<interface>>
+        +label: str
+        +execute(app: TerminalApp) void*
+    }
+    class ConnectOption {
+        +execute(app: TerminalApp) void
+    }
+    class TodayOption {
+        +execute(app: TerminalApp) void
+    }
+    class WeekOption {
+        +execute(app: TerminalApp) void
+    }
+    class ScheduleOption {
+        +execute(app: TerminalApp) void
+    }
+    class QuitOption {
+        +execute(app: TerminalApp) void
+    }
+
+    %% ================ APPLICATION =====================
+    class AgendaService {
+        -_calendar: CalendarPort
+        -_bookings: BookingSubject
+        -_midnight() datetime$
+        +today() List~Event~
+        +next_seven_days() List~Event~
+        +schedule(request: EventRequest, force: bool) Event
+    }
+    note for AgendaService "Depends on CalendarPort only, never<br/>on a concrete adapter (DIP)."
+
+    class TerminalApp {
+        +session: ScholarCalSession
+        +bookings: BookingSubject
+        +agenda: AgendaService
+        +options: Dict~str, MenuOption~
+        +connected: bool
+        +running: bool
+        +rebuild_calendar() void
+        +print_events(heading: str, events: List~Event~) void
+        +run() void
+    }
+
+    %% ================ EXCEPTIONS ======================
+    class ScholarCalError {
+        <<exception>>
+    }
+    class InvalidApiKey {
+        <<exception>>
+    }
+    class ScheduleConflict {
+        <<exception>>
+        +conflicts: List~str~
+    }
+    ScholarCalError <|-- InvalidApiKey
+    ScholarCalError <|-- ScheduleConflict
+
+    %% ================ RELATIONSHIPS ===================
+    CalendarPort <|.. LiveScholarCalAdapter : implements
+    CalendarPort <|.. FakeScholarCalAdapter : implements
+
+    Observer <|.. TerminalNotifier : implements
+    Observer <|.. AuditLogObserver : implements
+    BookingSubject o-- "0..*" Observer : notifies
+
+    MenuOption <|.. ConnectOption
+    MenuOption <|.. TodayOption
+    MenuOption <|.. WeekOption
+    MenuOption <|.. ScheduleOption
+    MenuOption <|.. QuitOption
+
+    TerminalApp o-- "1" ScholarCalSession : holds the one session
+    TerminalApp o-- "1" AgendaService : rebuilds on connect
+    TerminalApp o-- "1" BookingSubject : owns
+    TerminalApp o-- "5" MenuOption : dispatches by key
+
+    AgendaService o-- "1" CalendarPort : reads and writes through
+    AgendaService o-- "1" BookingSubject : announces writes to
+
+    LiveScholarCalAdapter o-- "1" ScholarCalSession : gets auth_header() from
+
+    %% The port is the boundary: everything above it speaks in these
+    %% domain types, so the dependencies are drawn once from here rather
+    %% than repeated from each adapter and each menu option.
+    CalendarPort ..> Event : returns
+    CalendarPort ..> EventRequest : accepts
+    CalendarPort ..> ScheduleConflict : raises
+    CalendarPort ..> InvalidApiKey : raises on a rejected key
