@@ -1,0 +1,8 @@
+[workspace]
+members = ["crates/scholar-core", "crates/scholar"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+publish = false
