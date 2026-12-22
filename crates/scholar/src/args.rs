@@ -3,6 +3,7 @@ use chrono::{Datelike, Days, Duration, Local, NaiveDate, NaiveTime, TimeZone, We
 use scholar_core::EventRequest;
 
 pub enum Command {
+    Planning(crate::planning::Task),
     Help,
     Version,
     Login {
@@ -28,6 +29,7 @@ pub fn parse(args: &[&str]) -> Result<Command> {
         ["--version" | "-V"] => Command::Version,
         ["login"] => Command::Login { stdin: false },
         ["login", "--stdin"] => Command::Login { stdin: true },
+        ["free" | "note" | "ask" | "undo", ..] => Command::Planning(crate::planning::parse(args)?),
         ["today"] => Command::Today,
         ["week"] => Command::Week,
         ["next"] => Command::Next,

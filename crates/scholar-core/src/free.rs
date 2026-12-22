@@ -1,5 +1,5 @@
 use super::*;
-use chrono::{Days, Duration, TimeZone};
+use chrono::{Days, Duration, TimeZone, Timelike};
 use serde::Serialize;
 
 #[derive(Deserialize, Default)]
@@ -54,6 +54,9 @@ impl Context {
         {
             return Err(Error::BadResponse);
         }
+        // Round up so the printed clock time is still actionable.
+        let now = now + Duration::seconds(60 - i64::from(now.second()));
+        let now = now.with_nanosecond(0).ok_or(Error::BadResponse)?;
         let today = now.with_timezone(&zone).date_naive();
         let mut slots = Vec::new();
         busy.events.sort_by_key(|e| e.start);
