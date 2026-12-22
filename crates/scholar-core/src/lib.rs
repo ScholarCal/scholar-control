@@ -2,6 +2,8 @@
 
 mod booking;
 mod demo;
+mod free;
+pub use free::{Free, Slot};
 mod live;
 mod session;
 
