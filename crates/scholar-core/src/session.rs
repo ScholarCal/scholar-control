@@ -1,0 +1,97 @@
+use super::*;
+use reqwest::header::HeaderValue;
+use std::{cell::RefCell, rc::Rc};
+
+/// The public API has no scope introspection endpoint. Default to reads only.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Access {
+    #[default]
+    ReadOnly,
+    ReadWrite,
+}
+
+struct Credential {
+    key: String,
+    access: Access,
+}
+
+/// Clones share one credential. Disconnecting after a 401 invalidates every adapter.
+#[derive(Default, Clone)]
+pub struct Session(Rc<RefCell<Option<Credential>>>);
+impl fmt::Debug for Session {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Session")
+            .field("connected", &self.is_connected())
+            .finish()
+    }
+}
+
+fn entry() -> Result<keyring::Entry> {
+    keyring::Entry::new("scholarcal-control", "scholarcal.com").map_err(|_| Error::Keychain)
+}
+impl Session {
+    pub fn load(access: Access) -> Result<Self> {
+        Self::resolve(
+            std::env::var("SCHOLARCAL_API_KEY").ok(),
+            access,
+            || match entry()?.get_password() {
+                Ok(value) => Ok(Some(value)),
+                Err(keyring::Error::NoEntry) => Ok(None),
+                Err(_) => Err(Error::Keychain),
+            },
+        )
+    }
+    fn resolve(
+        env: Option<String>,
+        access: Access,
+        keychain: impl FnOnce() -> Result<Option<String>>,
+    ) -> Result<Self> {
+        let session = Self::default();
+        let key = match env.filter(|s| !s.is_empty()) {
+            Some(key) => Some(key),
+            None => keychain()?,
+        };
+        if let Some(key) = key {
+            session.connect(key, access)?
+        }
+        Ok(session)
+    }
+    pub fn connect(&self, key: String, access: Access) -> Result<()> {
+        if !key.starts_with("sc-") || key.len() <= 3 || !key.bytes().all(|c| c.is_ascii_graphic()) {
+            return Err(Error::InvalidKey);
+        }
+        self.0.replace(Some(Credential { key, access }));
+        Ok(())
+    }
+    pub fn save(&self) -> Result<()> {
+        self.with_credential(false, |key| {
+            entry()?.set_password(key).map_err(|_| Error::Keychain)
+        })
+    }
+    pub fn disconnect(&self) {
+        self.0.take();
+    }
+    pub fn is_connected(&self) -> bool {
+        self.0.borrow().is_some()
+    }
+    pub(super) fn with_credential<T>(
+        &self,
+        write: bool,
+        action: impl FnOnce(&str) -> Result<T>,
+    ) -> Result<T> {
+        let state = self.0.borrow();
+        let credential = state.as_ref().ok_or(Error::Disconnected)?;
+        if write && credential.access != Access::ReadWrite {
+            return Err(Error::MissingScope("agent:write"));
+        }
+        action(&credential.key)
+    }
+    pub(super) fn authorization(&self, write: bool) -> Result<HeaderValue> {
+        self.with_credential(write, |key| {
+            let mut header =
+                HeaderValue::from_str(&format!("Bearer {key}")).map_err(|_| Error::InvalidKey)?;
+            header.set_sensitive(true);
+            Ok(header)
+        })
+    }
+}
