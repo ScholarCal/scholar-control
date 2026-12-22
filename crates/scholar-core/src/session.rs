@@ -95,3 +95,47 @@ impl Session {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn environment_precedes_keychain() {
+        let token = format!("sc-{}", Uuid::new_v4());
+        let s = Session::resolve(Some(token.clone()), Access::ReadOnly, || {
+            panic!("unexpected keychain access")
+        })
+        .unwrap();
+        assert!(s.is_connected());
+        let header = s.authorization(false).unwrap();
+        assert!(header.is_sensitive());
+        assert!(!format!("{s:?} {header:?}").contains(&token));
+        let fallback = Session::resolve(None, Access::ReadOnly, || Ok(Some(token))).unwrap();
+        assert!(fallback.is_connected());
+        assert!(
+            !Session::resolve(None, Access::ReadOnly, || Ok(None))
+                .unwrap()
+                .is_connected()
+        );
+        assert_eq!(
+            Session::resolve(None, Access::ReadOnly, || Err(Error::Keychain)).unwrap_err(),
+            Error::Keychain
+        );
+    }
+    #[test]
+    fn validation_and_disconnect() {
+        let s = Session::default();
+        for invalid in [
+            String::new(),
+            Uuid::new_v4().to_string(),
+            format!("sc-{}\r\n", Uuid::new_v4()),
+        ] {
+            assert_eq!(s.connect(invalid, Access::ReadOnly), Err(Error::InvalidKey));
+        }
+        assert_eq!(s.save(), Err(Error::Disconnected));
+        s.connect(format!("sc-{}", Uuid::new_v4()), Access::ReadOnly)
+            .unwrap();
+        s.clone().disconnect();
+        assert_eq!(s.authorization(false).unwrap_err(), Error::Disconnected);
+    }
+}

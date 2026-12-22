@@ -67,12 +67,16 @@ fn sanitize(value: &mut Value, key: &str) {
         _ => {}
     }
 }
+fn client_builder() -> reqwest::blocking::ClientBuilder {
+    Client::builder()
+        .redirect(Policy::none())
+        .timeout(Duration::from_secs(15))
+}
+
 impl LiveCalendar {
     pub fn new(session: Session) -> Result<Self> {
-        let client = Client::builder()
+        let client = client_builder()
             .https_only(true)
-            .redirect(Policy::none())
-            .timeout(Duration::from_secs(15))
             .build()
             .map_err(|_| Error::Network)?;
         Ok(Self {
@@ -169,3 +173,6 @@ impl Calendar for LiveCalendar {
         Ok(self.send::<Created>(request, true)?.data)
     }
 }
+
+#[cfg(test)]
+mod tests;
