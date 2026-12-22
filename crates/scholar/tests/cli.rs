@@ -175,3 +175,66 @@ fn local_clock_changes() {
     assert_eq!(add("2026-03-08", "02:30").status.code(), Some(2));
     assert_eq!(add("2026-11-01", "01:30").status.code(), Some(2));
 }
+
+#[test]
+fn planning_demo_json_and_text() {
+    let free = data(&["free", "--for", "90m", "--demo", "--json"]);
+    assert_eq!(free["demo"], true);
+    assert_eq!(free["connected_partial"], false);
+    assert!(!free["slots"].as_array().unwrap().is_empty());
+    assert!(success(&["free", "--for", "2h", "--demo"]).contains(" to "));
+    let note = data(&["note", "Lab\n**Read**", "--demo", "--json"]);
+    assert_eq!(note["note"]["title"], "Lab");
+    assert!(success(&["note", "Lab", "--demo"]).contains("Saved note"));
+    let plan = data(&["ask", "Study", "--yes", "--demo", "--json"]);
+    assert_eq!(plan["status"], "completed");
+    let id = plan["workflow_id"].as_str().unwrap();
+    assert!(success(&["ask", "--yes", "Study", "--demo"]).contains(&format!("scholar undo {id}")));
+    let undo = data(&["undo", id, "--yes", "--json", "--demo"]);
+    assert_eq!(undo["workflow_id"], id);
+    assert_eq!(undo["canceled_event_ids"], json!(["sample-event"]));
+}
+
+#[test]
+fn planning_refusals_are_noninteractive() {
+    for command in [
+        &["ask", "Book lab"][..],
+        &["undo", "00000000-0000-0000-0000-000000000001"],
+    ] {
+        for options in [&["--demo"][..], &["--demo", "--json"]] {
+            let out = run(&[command, options].concat());
+            assert_eq!(out.status.code(), Some(2));
+            assert!(out.stdout.is_empty());
+            assert!(String::from_utf8(out.stderr).unwrap().contains("--yes"));
+        }
+    }
+    for args in [
+        &["free", "--for", "0m"][..],
+        &["free", "--for", "90"],
+        &["note", "  "],
+        &["ask", "--yes"],
+        &["undo", "../events", "--yes"],
+    ] {
+        let out = run(&[args, &["--demo", "--json"]].concat());
+        assert!(out.stdout.is_empty());
+        assert_eq!(
+            serde_json::from_slice::<Value>(&out.stderr).unwrap()["code"],
+            2
+        );
+    }
+}
+
+#[test]
+fn request_ids_are_validated_before_submission() {
+    for command in [&["ask", "Study", "--yes"][..], &["note", "Study"]] {
+        let args = [command, &["--demo", "--json", "--request-id"]].concat();
+        assert_eq!(
+            run(&[args.as_slice(), &["bad"]].concat()).status.code(),
+            Some(2)
+        );
+        assert_eq!(
+            data(&[args.as_slice(), &["00000000-0000-4000-8000-000000000001"]].concat())["demo"],
+            true
+        );
+    }
+}

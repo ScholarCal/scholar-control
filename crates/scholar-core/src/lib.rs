@@ -2,12 +2,14 @@
 
 mod booking;
 mod demo;
+mod free;
+pub use free::{Free, Slot};
 mod live;
 mod session;
 
 pub use booking::{Agenda, AuditLog, Observer};
 pub use demo::DemoCalendar;
-pub use live::LiveCalendar;
+pub use live::{Action, Assistant, LiveCalendar, Note, Undo};
 pub use session::{Access, Session};
 
 use chrono::{DateTime, Local};
@@ -22,6 +24,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub enum Error {
     Disconnected,
     InvalidKey,
+    WriteDenied,
     Keychain,
     MissingScope(&'static str),
     Conflict(Vec<Event>),
@@ -30,6 +33,9 @@ pub enum Error {
     /// The request already completed and its event was deleted since.
     EventGone,
     RateLimited,
+    Allowance(&'static str, Option<Moment>),
+    Action(&'static str),
+    PartialUndo(Vec<String>, Vec<String>),
     Http(u16),
     Network,
     BadResponse,
@@ -42,12 +48,30 @@ impl fmt::Display for Error {
         f.write_str(match self {
             Self::Disconnected => "Not connected to ScholarCal.",
             Self::InvalidKey => "Invalid or expired ScholarCal API key.",
+            Self::WriteDenied => "Invalid key or missing agent:write scope.",
             Self::Keychain => "Could not access the system keychain.",
             Self::MissingScope(scope) => return write!(f, "Required scope: {scope}"),
             Self::Conflict(_) => "That time overlaps an event already on the calendar.",
             Self::InProgress => "That booking is still being processed. Try again in a moment.",
             Self::EventGone => {
                 "That booking already went through, but the event was deleted since."
+            }
+            Self::Action(message) => message,
+            Self::Allowance(kind, reset) => {
+                return match reset {
+                    Some(at) => {
+                        write!(f, "{kind} exhausted. Resets at {}.", at.format("%F %T %:z"))
+                    }
+                    None => write!(f, "{kind} exhausted. No reset time supplied by ScholarCal."),
+                };
+            }
+            Self::PartialUndo(done, failed) => {
+                return write!(
+                    f,
+                    "Partial undo. Canceled [{}]. Failed [{}].",
+                    done.join(", "),
+                    failed.join(", ")
+                );
             }
             Self::RateLimited => "ScholarCal rate limit reached. Try again later.",
             Self::Http(code) => return write!(f, "ScholarCal returned HTTP {code}"),

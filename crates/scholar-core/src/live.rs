@@ -1,4 +1,7 @@
+mod actions;
+mod free;
 use super::*;
+pub use actions::{Action, Assistant, Note, Undo};
 use chrono::{SecondsFormat, Utc};
 use reqwest::{
     blocking::{Client, RequestBuilder},
@@ -86,12 +89,7 @@ impl LiveCalendar {
         })
     }
     fn send<T: DeserializeOwned>(&self, request: RequestBuilder, write: bool) -> Result<T> {
-        let auth = self.session.authorization(write)?;
-        let response = request
-            .header(AUTHORIZATION, auth)
-            .send()
-            .map_err(|_| Error::Network)?;
-        let status = response.status().as_u16();
+        let (status, response) = self.request(request, write)?;
         match status {
             401 => {
                 self.session.disconnect();
@@ -111,19 +109,7 @@ impl LiveCalendar {
             200 | 201 | 409 => {}
             _ => return Err(Error::Http(status)),
         }
-        let mut bytes = Vec::new();
-        response
-            .take(MAX_BODY + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|_| Error::Network)?;
-        if bytes.len() as u64 > MAX_BODY {
-            return Err(Error::BadResponse);
-        }
-        let mut value: Value = serde_json::from_slice(&bytes).map_err(|_| Error::BadResponse)?;
-        self.session.with_credential(false, |key| {
-            sanitize(&mut value, key);
-            Ok(())
-        })?;
+        let value = self.decode(response)?;
         if status == 409 {
             match value.get("code").and_then(Value::as_str) {
                 Some("COMMAND_IN_PROGRESS") => return Err(Error::InProgress),
@@ -137,6 +123,35 @@ impl LiveCalendar {
             return Err(Error::BadResponse);
         }
         serde_json::from_value(value).map_err(|_| Error::BadResponse)
+    }
+    fn request(
+        &self,
+        request: RequestBuilder,
+        write: bool,
+    ) -> Result<(u16, reqwest::blocking::Response)> {
+        let auth = self.session.authorization(write)?;
+        let response = request
+            .header(AUTHORIZATION, auth)
+            .send()
+            .map_err(|_| Error::Network)?;
+        let status = response.status().as_u16();
+        Ok((status, response))
+    }
+    fn decode(&self, response: reqwest::blocking::Response) -> Result<Value> {
+        let mut bytes = Vec::new();
+        response
+            .take(MAX_BODY + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| Error::Network)?;
+        if bytes.len() as u64 > MAX_BODY {
+            return Err(Error::BadResponse);
+        }
+        let mut value: Value = serde_json::from_slice(&bytes).map_err(|_| Error::BadResponse)?;
+        self.session.with_credential(false, |key| {
+            sanitize(&mut value, key);
+            Ok(())
+        })?;
+        Ok(value)
     }
     fn window(&self, path: &str, start: Moment, end: Moment) -> Result<Window> {
         if end <= start {

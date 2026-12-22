@@ -34,7 +34,11 @@ impl From<Error> for Failure {
     fn from(error: Error) -> Self {
         let code = match error {
             Error::InvalidEvent => 2,
-            Error::InvalidKey | Error::Disconnected | Error::Keychain | Error::MissingScope(_) => 3,
+            Error::WriteDenied
+            | Error::InvalidKey
+            | Error::Disconnected
+            | Error::Keychain
+            | Error::MissingScope(_) => 3,
             Error::Conflict(conflicts) => {
                 return Self {
                     code: 4,
@@ -57,6 +61,7 @@ impl From<Error> for Failure {
 
 pub enum Output {
     Info(&'static str),
+    Planning(crate::planning::Report),
     Login,
     List(Window, bool),
     Booked(Event, Vec<Event>),
@@ -73,6 +78,7 @@ impl Output {
     pub fn render(self, demo: bool, json: bool) -> String {
         if json {
             let value = match self {
+                Self::Planning(report) => report.json(demo),
                 Self::Info(text) => json!({"text": text}),
                 Self::Login => json!({"demo": demo, "saved": !demo}),
                 Self::List(window, next) => {
@@ -96,6 +102,7 @@ impl Output {
         }
         let prefix = if demo { "[demo] " } else { "" };
         match self {
+            Self::Planning(report) => report.text(prefix),
             Self::Info(text) => text.into(),
             Self::Login if demo => "Demo mode. No key saved.".into(),
             Self::Login => "Connected. Key saved in the system keychain.".into(),

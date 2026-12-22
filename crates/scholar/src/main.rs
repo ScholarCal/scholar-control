@@ -1,5 +1,6 @@
 mod args;
 mod output;
+mod planning;
 mod screen;
 
 use args::Command;
@@ -32,6 +33,10 @@ Usage: scholar [OPTIONS] COMMAND
 
   login [--stdin]          Verify and save a key
   today | week | next      Local events or the next start within seven days
+  free --for 90m           Find gaps in working hours
+  note TEXT [--request-id UUID]    Save Markdown
+  ask MESSAGE [--yes] [--request-id UUID]    May change the calendar immediately
+  undo WORKFLOW_ID [--yes] Cancel workflow-created events within seven days
   add TITLE DAY TIME [--minutes N] [--location PLACE] [--yes] [--force]
 
 Example: scholar add Lab tue 2pm
@@ -138,6 +143,7 @@ fn run_calendar(calendar: impl Calendar, command: Command, json: bool) -> Result
 fn run(args: &[&str], demo: bool, json: bool) -> Result<Output> {
     let command = args::parse(args)?;
     let access = match command {
+        Command::Planning(action) => return planning::run(action, demo, json),
         Command::Help => return Ok(Output::Info(HELP)),
         Command::Version => {
             return Ok(Output::Info(concat!("scholar ", env!("CARGO_PKG_VERSION"))));
