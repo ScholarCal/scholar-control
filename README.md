@@ -31,3 +31,14 @@ The full reference is at [scholarcal.com/docs/api](https://scholarcal.com/docs/a
 ## Design
 
 One session object holds the key (Singleton). A calendar interface has a live and a demonstration version (Adapter). Bookings announce themselves to a terminal message and a log (Observer). Each menu choice is its own class (Command). The class diagram is in [docs](docs/ScholarCalControl_UML.svg).
+
+## Rust terminal client
+
+The Rust client currently supports help and version information. Use the
+Python program above for calendar operations. With rustup installed, run
+these commands from the repository root to build and try the client locally.
+
+```sh
+cargo run --locked -p scholar -- --help
+cargo run --locked -p scholar -- --version
+```
