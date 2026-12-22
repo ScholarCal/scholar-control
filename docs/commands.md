@@ -24,7 +24,7 @@ Viewing and login use read-only access (`agent:read`). Only `add` loads read-wri
 - `next` shows the first event starting from now up to the same local time seven days ahead. It skips ongoing events. If the ending clock time is missing or ambiguous, the search spans 168 hours.
 - `add TITLE DAY TIME [--minutes N] [--location PLACE] [--yes] [--force]` uses the computer's local time. DAY accepts today, tomorrow, a weekday such as tue (next occurrence including today if still ahead), or YYYY-MM-DD. TIME accepts 14:00, 2pm or 2:30pm. Choose a different start if a clock change skips or repeats it. Duration defaults to 60 elapsed minutes.
 
-Interactive booking asks before submitting. A conflict stops the booking unless you supplied `--force`. With that flag, Scholar shows the conflicting events and asks again before retrying the same request. `--yes` skips both questions. Scripts and JSON mode require `--yes` to book and still require `--force` to override a conflict. Each new invocation is a separate booking intent. Check your calendar after an uncertain result before running the command again.
+Interactive booking asks before submitting. If the time is taken, Scholar shows the conflicting events and asks again before booking over them with the same request. `--yes` skips both questions. Scripts and JSON mode require `--yes` to book and still require `--force` to override a conflict. Each new invocation is a separate booking intent. Check your calendar after an uncertain result before running the command again.
 
 ## Script contract
 
@@ -49,7 +49,7 @@ Failures contain `code` (numeric exit status), `error` (human-readable string) a
 | 1 | I/O, network, rate limit or other service error |
 | 2 | Invalid arguments, invalid event or required noninteractive option missing |
 | 3 | Credential, permission or keychain failure |
-| 4 | Scheduling conflict |
+| 4 | Scheduling conflict with `--yes` and without `--force` |
 | 5 | Booking still in progress |
 | 6 | Booking completed but the event was subsequently deleted |
 | 7 | Confirmation declined or interrupted by end of input |

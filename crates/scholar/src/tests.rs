@@ -96,3 +96,44 @@ fn booking_errors_are_distinct() {
         assert!(value["error"].as_str().unwrap().contains(detail));
     }
 }
+
+#[test]
+fn add_shows_the_conflict_and_asks_before_overlapping() {
+    let taken = || {
+        let agenda = Agenda::new(DemoCalendar::new().unwrap());
+        let event = agenda.today().unwrap().events.remove(0);
+        let request = EventRequest::new("Lab".into(), event.start, event.end, None).unwrap();
+        (agenda, request)
+    };
+
+    let mut asked = vec![];
+    let (agenda, request) = taken();
+    let Ok(Output::Booked(event, conflicts)) =
+        book(agenda, request, false, false, false, |question| {
+            asked.push(question.to_owned());
+            Ok(())
+        })
+    else {
+        panic!("expected a booking")
+    };
+    assert_eq!(event.title, "Lab");
+    assert_eq!(conflicts.len(), 1);
+    assert_eq!(asked.len(), 2);
+    assert_eq!(asked[1], "Book over the conflict?");
+
+    let (agenda, request) = taken();
+    let declined = book(agenda, request, false, false, false, |question| {
+        if question.contains("conflict") {
+            Err(Failure::new(7, "Not booked."))
+        } else {
+            Ok(())
+        }
+    });
+    assert_eq!(declined.err().unwrap().code, 7);
+
+    let (agenda, request) = taken();
+    let scripted = book(agenda, request, true, false, false, |_| {
+        panic!("--yes must not ask")
+    });
+    assert_eq!(scripted.err().unwrap().code, 4);
+}

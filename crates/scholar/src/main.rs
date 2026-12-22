@@ -33,7 +33,8 @@ Usage: scholar [OPTIONS] COMMAND
 
 Example: scholar add Lab tue 2pm
 DAY is today, tomorrow, a weekday or YYYY-MM-DD. TIME also accepts HH:MM.
-Duration defaults to 60 minutes. --yes skips questions. Overlap requires --force.";
+Duration defaults to 60 minutes. A conflict is shown and asked about.
+--yes skips questions; it books over a conflict only with --force.";
 
 fn login(stdin: bool, json: bool) -> Result<Output> {
     let mut key = String::new();
@@ -85,12 +86,14 @@ fn book(
     yes: bool,
     force: bool,
     json: bool,
+    mut ask: impl FnMut(&str) -> Result<()>,
 ) -> Result<Output> {
     if !yes {
-        confirm(&format!("Book {request}?"))?;
+        ask(&format!("Book {request}?"))?;
     }
     match agenda.schedule(&request, false) {
-        Err(Error::Conflict(conflicts)) if force => {
+        // Scripts can't be asked, so with --yes only --force allows an overlap.
+        Err(Error::Conflict(conflicts)) if force || !yes => {
             if !json {
                 eprintln!("Time conflict:");
                 for event in &conflicts {
@@ -98,7 +101,7 @@ fn book(
                 }
             }
             if !yes {
-                confirm("Book over the conflict?")?;
+                ask("Book over the conflict?")?;
             }
             Ok(Output::Booked(agenda.schedule(&request, true)?, conflicts))
         }
@@ -124,7 +127,7 @@ fn run_calendar(calendar: impl Calendar, command: Command, json: bool) -> Result
             request,
             yes,
             force,
-        } => return book(agenda, request, yes, force, json),
+        } => return book(agenda, request, yes, force, json, confirm),
         _ => unreachable!(),
     })
 }
