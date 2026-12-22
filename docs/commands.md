@@ -53,3 +53,13 @@ Failures contain `code` (numeric exit status), `error` (human-readable string) a
 | 5 | Booking still in progress |
 | 6 | Booking completed but the event was subsequently deleted |
 | 7 | Confirmation declined or interrupted by end of input |
+
+## Full-screen week and agenda
+
+Run `scholar` with terminal input and output, or `scholar --demo` to practice with invented events. With either stream redirected, both commands print help. Use `--help` for help in a terminal. Set `NO_COLOR` to disable color. For screen readers, the one-line commands above provide plain text.
+
+- Left and Right select a day in the seven days starting today. Up and Down select an event. Enter opens details and Esc returns.
+- Press `a` to book on the selected day. Tab between title, local time, duration and location. Press Enter to review, then `y` to submit. A conflict requires a second `y` to allow overlap. Press Esc to cancel before submitting.
+- Press `r` to refresh or retry a failed request. A booking retry uses the same request, even after approving an overlap. If you quit during booking, check the calendar before starting another booking.
+- Viewing uses read access. Booking needs `agent:write`. If access is denied, quit and restart after updating permissions or logging in again.
+- Press `q` outside text entry or Ctrl+C anywhere to quit.

@@ -89,6 +89,7 @@ pub fn run(demo: bool) -> io::Result<()> {
     ctrlc::set_handler(|| INTERRUPTED.store(true, Ordering::Relaxed)).map_err(io::Error::other)?;
     let previous = panic::take_hook();
     panic::set_hook(Box::new(move |info| {
+        INTERRUPTED.store(true, Ordering::Relaxed);
         drop(Restore);
         previous(info);
     }));
@@ -139,3 +140,6 @@ pub fn run(demo: bool) -> io::Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

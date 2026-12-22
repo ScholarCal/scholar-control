@@ -173,7 +173,10 @@ impl State {
             (Page::Browse, Key::Enter) if self.events().next().is_some() => {
                 self.page = Page::Detail
             }
-            (Page::Browse, Key::Char('a')) => self.page = Page::Edit(Form::default()),
+            (Page::Browse, Key::Char('a')) => {
+                self.notice.clear();
+                self.page = Page::Edit(Form::default());
+            }
             (Page::Browse | Page::Failed(_), Key::Char('r')) => self.page = Page::Loading,
             (Page::Confirm | Page::Conflict(_), Key::Char('y' | 'Y')) => {
                 if let Job::Book(_, force) = &mut self.job {

@@ -1,0 +1,24 @@
+ ScholarCal [demo]    Dec 22 - Dec 28, 2026    Local time
+┌ Week / events ──────┐┌ Agenda / Tuesday ─────────────────────────────────────┐
+│> Tue Dec 22    0    ││ No events this week.                                  │
+│  Wed Dec 23    0    ││                                                       │
+│  Thu Dec 24    0    ││                                                       │
+│  Fri Dec 25    0    ││                                                       │
+│  Sat Dec 26    0    ││                                                       │
+│  Sun Dec 27    0    ││                                                       │
+│  Mon Dec 28    0    ││                                                       │
+│                     ││                                                       │
+│                     ││                                                       │
+│                     ││                                                       │
+│                     ││                                                       │
+│                     ││                                                       │
+│                     ││                                                       │
+│                     ││                                                       │
+│                     ││                                                       │
+│                     ││                                                       │
+│                     ││                                                       │
+│                     ││                                                       │
+└─────────────────────┘└───────────────────────────────────────────────────────┘
+
+
+ Left/Right day   Up/Down event   Enter open   a add   r refresh   q quit
