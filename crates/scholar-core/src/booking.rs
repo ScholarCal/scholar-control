@@ -140,7 +140,7 @@ mod tests {
         let inside = first.start + Duration::minutes(1);
         assert_eq!(
             demo.list_events(first.start, first.end).unwrap().events,
-            [first.clone()]
+            std::slice::from_ref(&first)
         );
         assert!(
             demo.list_events(inside, first.end)
