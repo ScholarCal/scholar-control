@@ -12,6 +12,20 @@ The value is the first two together. Several subscriptions on several machines a
 
 > **Status.** The one-line commands and the basic full-screen view are on `main`. The coordinator chat, lane panel and A2A screens are being built in draft pull requests and are marked "in progress" below.
 
+## Screenshots
+
+Live on a hub with five lanes (device names hidden). Home, with the lane panel on the right:
+
+![Home: mascot, chat box and live lane panel](docs/images/home.png)
+
+Calendar: the week and agenda, with each lane's job as an event next to your own schedule:
+
+![Calendar: week list and agenda of agent jobs](docs/images/calendar.png)
+
+Lanes: each account's usage left, running and waiting jobs, and the on/off switch:
+
+![Lanes view with usage, status and disable action](docs/images/lanes.png)
+
 ## How it fits together
 
 ```text
