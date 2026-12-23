@@ -412,3 +412,60 @@ Enabling **Schedule over clashes** explicitly preauthorizes overlap for this ses
 Use the system keychain or SCHOLARCAL_API_KEY only. Never expose credentials in arguments, transcripts, logs, errors, fixtures or child environments. Reject redirects. Strip control sequences and redact echoed credentials from all API and runner text before rendering, indexing or forwarding, including split stream chunks. Treat output as text, never commands. Use agent:read for views and agent:write for mutations. Block known missing scopes locally, invalidate on 401 and remember scope denial on 403. The API lacks scope discovery for newly loaded keys. Full TRM-003 preflight needs upstream scope reporting. Never probe with a write.
 
 Use rounded borders with ASCII fallback. Midnight uses navy canvas `#0B1220`, panels `#121E32`, text `#E6EDF7`, secondary `#A4B5CF`, focus `#78D9FF` and warning `#FFD088`. Daylight uses `#F7F9FC`, `#FFFFFF`, `#182338`, `#485A73`, `#005B91` and `#854300` respectively. Fall back to terminal colors where needed. With NO_COLOR set leave foreground and background reset. Always retain focus markers, text states, numeric percentages, reasons and labeled actions. Mouse clicks and wheel scrolling are optional equivalents. Preserve plain one-line output for screen readers.
+
+## Responsiveness and measurement
+
+Draw the interactive shell before loading credentials, spawning a runner or fetching the calendar. A single UI owner handles input, state transitions and dirty-region rendering. Construct Session and Agenda on their worker because they contain Rc. Keep network, keychain, filesystem, parsing and subprocess work off the UI thread. Use bounded channels, nonblocking submission, input priority and wakeups on worker results. Coalesce progress by turn, preserve final receipts and render only visible wrapped lines. Avoid a fixed 50 ms wait for results.
+
+Show loading immediately in the affected pane. Keep navigation, typing and quit live. Time out requests and child processes, retain drafts and mark stale data. Offer `r` to retry reads or reopen write recovery. Tag replies by chat, turn, attempt and generation so late data cannot replace a newer view. Keep uncertain writes visible in Inbox.
+
+These are proposed release budgets. Measure on a named Mac, Windows PC and Linux host, recording hardware, OS, build revision, dimensions, p50, p95 and worst case. Use a local PTY or ConPTY harness with deterministic fake services at both sizes. Exclude terminal emulator painting.
+
+| Budget | Procedure per platform and size |
+| --- | --- |
+| First frame p95 < 50 ms | Time 100 fresh release process launches from spawn to receipt of the complete interactive shell including footer. Stall fake services for 10 seconds. Report first cold launch separately. |
+| Key-to-frame p95 < 16 ms | Inject 1,000 individually timed edits, navigation and palette keys. Measure from PTY input write to receipt of the matching changed cell. Repeat during streamed output and stalled I/O. Each run must pass independently. |
+| No frozen screen | Hold HTTP, child output and keychain separately for 30 seconds. Verify input and resize during each stall, no interaction gap over 100 ms under continuous input, timeout, retry and immediate local exit. |
+| Release binary ≤ 15 MiB | Compare the stripped, uncompressed release executable for each target against 15,728,640 bytes in CI. Report deltas against main. Exclude debug symbols and archives. |
+
+## Requirements and acceptance
+
+Use ratatui TestBackend snapshots with a fixed clock, invented records and deterministic widths. Drive state tests without a terminal. Use a fake HTTP server and temporary runner fixtures only. The PTY benchmarks above supplement functional tests.
+
+| ID | Requirement | Verification |
+| --- | --- | --- |
+| TUI-001 | MUST support all four screens at both sizes and collapse side panes at 80×24. | Eight snapshots plus 131/132-column resize and drawer focus restoration tests. |
+| TUI-002 | MUST support keyboard-only navigation, search, theme switching and no color. | Replay key paths, compare glyphs in both themes and assert reset colors with NO_COLOR. |
+| TUI-003 | MUST preserve Calendar, terminal cleanup, redirected help, one-line JSON, exit codes and demo isolation. | Existing CLI and screen tests, PTY interrupt and panic checks, demo with network, keychain and subprocess traps. |
+| TUI-004 | MUST keep drafts and streaming replies isolated and support multiline input, pickers, mentions, slash commands and interrupt. | Interleave two chats, paste, late replies, disabled choices and Esc in reducer tests. |
+| TUI-005 | MUST preview the outgoing handoff and require approval after every edit. | Match approved payload to fake enqueue input, assert zero calls on cancel, oversize or read only. |
+| TUI-006 | MUST display remaining quota, counts, flags and reasons accurately. | Snapshot two windows, weekly only, aggregate, unknown, stale and disabled fixtures. |
+| TUI-007 | MUST exclude disabled or capped lanes at every start. | Table-test below, equal and above the remaining floor, failed samples, changed flags, pinned, auto and continuation cases with a fake dispatcher. |
+| TUI-008 | MUST use runner commands for toggles and enqueue and reconcile replies by job. | Capture argv and private file lifecycle, simulate lock contention, duplicate keys, log rotation, continuation and final-only receipt. |
+| TUI-009 | MUST limit ScholarCal traffic to documented operations and protect credentials and terminal output. | Fake server asserts paths and scopes. Inject redirects, echoed synthetic secrets and split ANSI escapes. Inspect rendered cells and child environment. |
+| TUI-010 | MUST review potential writes before submission and preserve request identity. | Assert zero POSTs before consent, one on double Enter, same UUID on replay, new UUID after edit and no automatic workflow retry. |
+| TUI-011 | MUST offer Confirm and Reschedule per clash without vetoing a booking. | Drive two clashes, a new 409, changed time, preapproval on/off and a successful forced retry. Inspect UUID and force flag. |
+| TUI-012 | MUST distinguish pending, proposal, completion, partial coverage and undo outcomes. | Fake replies for clarification, running, conflict, completed, 207 and 410 plus both coverage warnings. |
+| TUI-013 | MUST satisfy all four release budgets and isolate blocking work. | Run the measurement matrix above and audit worker boundaries. |
+| TUI-014 | SHOULD support mouse selection and scrolling. | Compare pointer and equivalent keyboard transitions, repeat with mouse disabled. |
+| TUI-015 | SHOULD preserve reading position during streamed updates. | Scroll up, append chunks, resize and verify the anchor and End behavior. |
+
+TRM-001–007 and TRM-011 apply throughout. Retain TRM-008–010 as cross-repository and release obligations. Check generated Rust and TypeScript types against OpenAPI in CI, verify checksums for macOS, Windows and Linux and in the installer, and test installation docs against published packages. This design does not claim those deliverables have shipped.
+
+## Build plan
+
+| Phase | Modules and ownership | Exit check |
+| --- | --- | --- |
+| 2 · Shell and demo lanes | Under `crates/scholar/src/screen/` add `shell.rs`, `layout.rs`, `sidebar.rs`, `palette.rs`, `theme.rs`, `lanes.rs`, `demo_lanes.rs` and `inspector.rs`. Compose existing draw/state Calendar with navigation, empty home and agenda. Simulate lane controls only in clearly marked demo mode. | Keyboard tour at both sizes, theme snapshots, intact Calendar and first-frame baseline. No real runner writes. |
+| 3 · Chat and actions | Add `screen/chat.rs`, `composer.rs`, `cards.rs`, `handoff.rs`, `inbox.rs` and `workers.rs` under screen, plus `crates/scholar/src/runner.rs` for the hub adapter. Add `crates/scholar-core/src/proposal.rs` for clash decisions and extend live/actions.rs to retain structured conflict details. Reuse free, booking, session and demo adapters. | Complete mock journeys, fake API and runner fault tests, full performance matrix. Gate live enqueue on trustworthy capacity data. |
+
+## Decisions needed (owner)
+
+| Choice | Suggested direction | Status |
+| --- | --- | --- |
+| Tokio or worker threads? | Start with bounded worker threads and channels to reuse the blocking client and worker-owned Rc state. Revisit Tokio if measured concurrency requires it. | recommended default, not confirmed |
+| Hub only or remote SSH control? | Hub only for v1. The runner already reaches remote workers. Remote control would also need authenticated state and log access. | recommended default, not confirmed |
+| Which chat destinations? | ScholarCal scheduling assistant plus configured Codex, Claude and Gemini lanes through the runner, including restricted auto routing. | recommended default, not confirmed |
+| Which themes? | Midnight by default, Daylight on request, NO_COLOR always wins. | recommended default, not confirmed |
+| How long should history last? | Keep TUI transcripts and enable reasons in memory for the session. Runner history remains on the hub. | recommended default, not confirmed |
+| How long should overlap consent last? | Off on launch. Explicit opt-in lasts this session and only covers overlap approval. | recommended default, not confirmed |
