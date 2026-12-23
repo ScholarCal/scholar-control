@@ -2,6 +2,7 @@ use super::*;
 use serde_json::json;
 
 /// One user intent. Keep this object for any explicit replay.
+#[derive(Clone)]
 pub struct Action {
     text: String,
     id: Uuid,
@@ -107,7 +108,16 @@ impl LiveCalendar {
             return Err(Error::WriteDenied);
         }
         if !matches!(status, 200 | 201 | 207) {
-            let error = failure(status, &self.decode(response).unwrap_or_default());
+            let value = self.decode(response).unwrap_or_default();
+            let error = failure(status, &value);
+            if status == 409
+                && value["stage"] == "conflict"
+                && value["code"] != "COMMAND_IN_PROGRESS"
+                && let Ok(rows) = serde_json::from_value::<Conflict>(value)
+                && !rows.conflicts.is_empty()
+            {
+                return Err(Error::Conflict(rows.conflicts));
+            }
             if matches!(error, Error::MissingScope(_)) {
                 self.session.deny_writes();
             }
@@ -144,6 +154,12 @@ impl LiveCalendar {
 
     /// May commit immediately. Call only after obtaining authorization.
     pub fn ask(&self, action: &Action) -> Result<Assistant> {
+        self.ask_detailed(action).map_err(|e| match e {
+            Error::Conflict(_) => Error::Action("Scheduling conflict. Check your calendar."),
+            other => other,
+        })
+    }
+    pub fn ask_detailed(&self, action: &Action) -> Result<Assistant> {
         let value = self.post_action(
             "assistant/schedule",
             Some(json!({"message":action.text,"idempotency_key":action.id})),
@@ -168,6 +184,9 @@ impl LiveCalendar {
 }
 
 impl DemoCalendar {
+    pub fn ask_detailed(&self, action: &Action) -> Result<Assistant> {
+        self.ask(action)
+    }
     pub fn note(&self, action: &Action) -> Result<Note> {
         Ok(Note {
             id: "sample-note".into(),

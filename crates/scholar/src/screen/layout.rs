@@ -129,7 +129,28 @@ pub fn draw(f: &mut Frame, s: &mut Shell) {
     };
     let mut footer = " F2 Menu    Ctrl+K Search    F3 Lanes    Ctrl+C Quit";
     match s.view {
-        View::Home => home(f, body, s),
+        View::Home => {
+            let c = &s.chats[s.tab];
+            if c.log.is_empty()
+                && c.review.is_none()
+                && s.drafts[s.tab].is_empty()
+                && c.focus == 0
+                && c.target.is_empty()
+                && !s.overlap
+            {
+                home(f, body, s);
+                line(
+                    f,
+                    body,
+                    body.height - 1,
+                    " [ScholarCal] [Model default] [Effort auto] [Read only]  Tab controls",
+                    s.theme.muted(),
+                )
+            } else {
+                super::composer::draw(f, body, s);
+                footer = " Enter review  Esc interrupt  F5 Retry  Ctrl+K Search  Ctrl+C Quit"
+            }
+        }
         View::Calendar => {
             s.calendar.scroll =
                 draw::inside(f, &s.calendar, s.demo, s.theme.mode != Mode::Plain, body);
@@ -156,14 +177,22 @@ pub fn draw(f: &mut Frame, s: &mut Shell) {
                 format!("  t       Theme  {}", s.theme.name()),
                 s.theme.muted(),
             );
+            line(
+                f,
+                body,
+                5,
+                format!(
+                    "  o       Schedule over clashes [{}]",
+                    if s.overlap { "ON" } else { "off" }
+                ),
+                s.theme.warn(),
+            );
             line(f, body, 6, "  Esc     Home", s.theme.muted());
         }
         View::Inbox => {
             line(f, body, 1, "  Session activity", s.theme.accent());
-            let text = s
-                .activity
+            let text = super::inbox::entries(s)
                 .iter()
-                .rev()
                 .take(body.height as usize)
                 .cloned()
                 .collect::<Vec<_>>()

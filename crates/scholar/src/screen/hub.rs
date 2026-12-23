@@ -36,13 +36,13 @@ pub enum Request {
 const CLI: &str = "scholar-coordination";
 const FAILED: &str = "Coordination command failed. Check installation, access or runner lock.";
 const DAMAGED: &str = "Unreadable or incomplete state. Inspect the hub before retrying.";
-struct Client {
+pub(crate) struct Client {
     cwd: PathBuf,
     #[cfg(test)]
     path: Option<PathBuf>,
 }
 impl Client {
-    fn here() -> Check<Self> {
+    pub(crate) fn here() -> Check<Self> {
         Ok(Self {
             cwd: std::env::current_dir().map_err(|_| DAMAGED)?,
             #[cfg(test)]
@@ -118,10 +118,10 @@ impl Client {
             thread::sleep(Duration::from_millis(10));
         }
     }
-    fn cli(&self, args: &[&str]) -> Check<String> {
+    pub(crate) fn cli(&self, args: &[&str]) -> Check<String> {
         self.call(CLI, args)?.ok_or(FAILED)
     }
-    fn probe(&self) -> Check<Hub> {
+    pub(crate) fn probe(&self) -> Check<Hub> {
         let node = "Not set up. Install Node.js 22.18 or newer on this hub.";
         let version = self.call("node", &["--version"])?.ok_or(node)?;
         let mut parts = version
@@ -308,6 +308,7 @@ case "$*" in
  init) /bin/mkdir state; echo '{"lanes":{"x":{"provider":"Codex","host":"desk","usage_cap":90,"max_in_flight":1,"transport":"ssh"}}}' > state/routing.json ;;
  "runner status --json") exit 1 ;;
  "runner status") echo ok ;;
+ "runner enqueue --from-jobs "*) test "$#" = 4; echo "$4" > payload_path; /bin/cp "$4" payload; /usr/bin/printf '{"jobs":%s}' "$(/bin/cat payload)" > state/queue_state.json ;;
  "runner lane disable x pause now") test "$#" = 5; test "$5" = "pause now" ;;
  "runner lane enable x") test "$#" = 4 ;;
  *) exit 1 ;;
@@ -322,6 +323,41 @@ esac"#,
             panic!()
         };
         assert!(client.run(Request::Setup(Step::Init)).is_err());
+        let queue = dir.join("state/queue_state.json");
+        let sample = |used: u32| {
+            fs::write(&queue,serde_json::json!({"jobs":[],"limits":{"x":{"at":chrono::Utc::now().timestamp(),"usedPercent":used}}}).to_string()).unwrap()
+        };
+        sample(30);
+        let Hub::Ready(ready) = client.probe().unwrap() else {
+            panic!()
+        };
+        let brief = crate::screen::handoff::Brief::new("x", "Review sync", &ready, true).unwrap();
+        sample(90);
+        assert!(crate::runner::Follow::start(&client, &brief).is_err());
+        assert!(!dir.join("payload").exists());
+        sample(30);
+        crate::runner::Follow::start(&client, &brief).unwrap();
+        assert!(
+            !std::path::Path::new(fs::read_to_string(dir.join("payload_path")).unwrap().trim())
+                .exists()
+        );
+        let mut payload: serde_json::Value =
+            serde_json::from_slice(&fs::read(dir.join("payload")).unwrap()).unwrap();
+        assert_eq!(payload[0]["prompt"], "Review sync");
+        payload[0]["status"] = "done".into();
+        payload[0]["replies"] = serde_json::json!([{"status":"done","reply":"Finished"}]);
+        fs::write(&queue, serde_json::json!({"jobs":payload}).to_string()).unwrap();
+        let mut follow = crate::runner::Follow::start(&client, &brief).unwrap();
+        let (text, done) = follow.read(&brief).unwrap();
+        assert!(done && text.contains("Finished"));
+        assert_eq!(
+            fs::read_to_string(dir.join("calls"))
+                .unwrap()
+                .matches("runner enqueue")
+                .count(),
+            1
+        );
+        sample(30);
         let mut lane = board.lanes.remove(0);
         client
             .run(Request::Toggle(Box::new(lane.clone()), "pause now".into()))

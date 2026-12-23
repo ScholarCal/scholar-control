@@ -1,6 +1,8 @@
 use super::shell::*;
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Action {
+    Newline,
+    Command(&'static str),
     New,
     Search,
     Calendar,
@@ -19,11 +21,20 @@ pub enum Action {
 impl Action {
     pub fn label(self, s: &Shell) -> String {
         match self {
+            Self::Newline => "Insert newline".into(),
+            Self::Command(cmd) => cmd.into(),
             Self::New => "New chat     Ctrl+N".into(),
             Self::Search => "Search       Ctrl+K".into(),
             Self::Calendar => "Calendar".into(),
             Self::Lanes => "Lanes".into(),
-            Self::Inbox => "Jobs / Inbox".into(),
+            Self::Inbox => {
+                let n: usize = s.chats.iter().map(|c| c.unread).sum();
+                if n == 0 {
+                    "Jobs / Inbox".into()
+                } else {
+                    format!("Jobs / Inbox ({n})")
+                }
+            }
             Self::Theme => format!("Theme   {}", s.theme.name()),
             Self::Settings => format!(
                 "Settings  {}",
@@ -50,8 +61,10 @@ pub fn results(s: &Shell) -> Vec<Action> {
     use Action::*;
     let mut items = menu(s);
     items.retain(|a| *a != Search);
+    items.push(Newline);
+    items.extend(super::composer::COMMANDS.into_iter().map(Command));
     items.extend([Menu, Inspector, Cycle, Refresh, Quit]);
     items.extend((0..s.board.lanes.len()).map(Lane));
-    items.retain(|a| a.label(s).to_lowercase().contains(&s.input.to_lowercase()));
+    items.retain(|a| a.label(s).to_lowercase().contains(&s.input.to_lowercase())||matches!(a,Tab(i) if s.chats[*i].log.iter().any(|e|e.text.to_lowercase().contains(&s.input.to_lowercase()))));
     items
 }

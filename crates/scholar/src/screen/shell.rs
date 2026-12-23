@@ -37,6 +37,9 @@ pub struct Shell {
     pub view: View,
     pub pane: Pane,
     pub dialog: Dialog,
+    pub chats: Vec<super::chat::Chat>,
+    pub overlap: bool,
+    pub send: Option<std::sync::mpsc::SyncSender<super::workers::Work>>,
     pub drafts: Vec<String>,
     pub tab: usize,
     pub nav: usize,
@@ -66,6 +69,9 @@ impl Shell {
             view: View::Home,
             pane: Pane::Main,
             dialog: Dialog::None,
+            chats: vec![Default::default()],
+            overlap: false,
+            send: None,
             drafts: vec![String::new()],
             tab: 0,
             nav: 0,
@@ -151,7 +157,7 @@ impl Shell {
             }
         }
     }
-    fn open(&mut self, v: View) {
+    pub fn open(&mut self, v: View) {
         self.view = v;
         self.pane = Pane::Main;
         if v == View::Lanes {
@@ -162,13 +168,23 @@ impl Shell {
         self.dialog = Dialog::None;
         self.message.clear();
         match a {
+            Action::Newline => {
+                self.open(View::Home);
+                self.paste("\n")
+            }
+            Action::Command(cmd) => {
+                self.open(View::Home);
+                self.paste(cmd)
+            }
             Action::New => {
+                self.chats.push(Default::default());
                 self.drafts.push(String::new());
                 self.tab = self.drafts.len() - 1;
                 self.open(View::Home)
             }
             Action::Tab(i) => {
                 self.tab = i;
+                self.chats[i].unread = 0;
                 self.open(View::Home)
             }
             Action::Menu => {
@@ -383,24 +399,42 @@ impl Shell {
                     self.message = "Read only. Open Settings to allow changes.".into()
                 } else {
                     self.calendar.key(event);
+                    if matches!(self.calendar.page, Page::Confirm)
+                        && k == Enter
+                        && let Job::Book(request, _) = self.calendar.job.clone()
+                    {
+                        self.calendar.page = Page::Browse;
+                        self.calendar.job = Job::Load(self.calendar.first);
+                        self.action(Action::New, wide);
+                        self.drafts[self.tab] = request.draft();
+                        self.chats[self.tab].cursor = self.drafts[self.tab].len();
+                        self.submit(
+                            super::workers::Op::Book((*request).clone(), Default::default()),
+                            true,
+                        )
+                    }
                     self.quit = matches!(self.calendar.page, Page::Quit)
                 }
             }
-            Esc => self.open(View::Home),
-            Char('q') if self.view != View::Home || self.drafts[self.tab].is_empty() => {
+            Char('q')
+                if self.view != View::Home
+                    || self.drafts[self.tab].is_empty()
+                        && self.chats[self.tab].review.is_none() =>
+            {
                 self.quit = true
             }
-            _ if self.view == View::Home => match k {
-                Char(c) if !ctrl && !c.is_control() => self.drafts[self.tab].push(c),
-                Backspace => {
-                    self.drafts[self.tab].pop();
+            _ if self.view == View::Home => self.compose(event),
+            Esc => self.open(View::Home),
+            Char('o') if self.view == View::Settings => self.overlap = !self.overlap,
+            Enter if self.view == View::Inbox => {
+                if let Some(i) = self
+                    .chats
+                    .iter()
+                    .rposition(|c| c.unread > 0 || !c.log.is_empty())
+                {
+                    self.action(Action::Tab(i), wide)
                 }
-                Enter if self.drafts[self.tab].is_empty() || self.drafts[self.tab] == "/lanes" => {
-                    self.open(View::Lanes)
-                }
-                Enter => self.message = "Local draft only. Ctrl+K for commands.".into(),
-                _ => {}
-            },
+            }
             Enter if self.view == View::Settings && (!self.busy || self.readonly) => {
                 self.readonly = !self.readonly
             }
@@ -410,6 +444,12 @@ impl Shell {
                     self.selected = step(self.selected, self.board.lanes.len())
                 }
                 Char('r') => self.refresh(),
+                Char('e') => {
+                    if let Some(l) = self.board.lanes.get(self.selected) {
+                        self.chats[self.tab].target = l.name.clone();
+                        self.open(View::Home)
+                    }
+                }
                 Enter => self.review(),
                 _ => {}
             },

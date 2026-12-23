@@ -39,7 +39,7 @@
 |                          || > _                                                                                    ||                                        |
 |                          ||                                                                                        || TODAY                                  |
 |                          ||                                                                                        || Loading...                             |
-|   Theme   Midnight       ||                                                                                        ||                                        |
+|   Theme   Midnight       || [ScholarCal] [Model default] [Effort auto] [Read only]  Tab controls                   ||                                        |
 |   Settings  Read only    ||                                                                                        ||                                        |
 |                          || F2 Menu    Ctrl+K Search    F3 Lanes    Ctrl+C Quit                                    ||                                        |
 +--------------------------++----------------------------------------------------------------------------------------++----------------------------------------+

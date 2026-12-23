@@ -168,3 +168,17 @@ fn workflow_and_undo_receipts() {
     );
     assert_eq!(calls[1].body, Value::Null);
 }
+
+#[test]
+fn detailed_conflict_preserves_replay_identity() {
+    let conflict=json!({"stage":"conflict","conflicts":[{"id":"1","title":"Lab\u{1b}","start_time":"2026-12-23T17:00:00Z","end_time":"2026-12-23T18:00:00Z"}]}).to_string();
+    let (c, h) = fake(
+        Access::ReadWrite,
+        vec![(409, conflict.clone()), (409, conflict)],
+    );
+    let a = Action::new("Book lunch".into());
+    assert!(matches!(c.ask_detailed(&a),Err(Error::Conflict(rows)) if rows[0].title=="Lab"));
+    assert!(matches!(c.ask(&a), Err(Error::Action(_))));
+    let calls = h.join().unwrap();
+    assert_eq!(calls[0].body, calls[1].body);
+}

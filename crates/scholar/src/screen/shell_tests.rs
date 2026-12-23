@@ -226,3 +226,114 @@ fn stale_and_read_only() {
     keys(&mut s, &[Char('a'), Char('X'), F(2), Esc]);
     assert!(matches!(&s.calendar.page,Page::Edit(form) if form.fields[0]=="X"));
 }
+
+#[test]
+fn chat_consent_interrupt_and_late_update() {
+    use workers::*;
+    let mut s = sample(Mode::Plain);
+    let (tx, rx) = mpsc::sync_channel(4);
+    s.send = Some(tx);
+    s.paste("@codex-1 Review\nthis");
+    keys(&mut s, &[Enter, Char('y')]);
+    assert!(rx.try_recv().is_err());
+    keys(&mut s, &[Esc]);
+    assert_eq!(s.drafts[0], "@codex-1 Review\nthis");
+    s.readonly = false;
+    keys(&mut s, &[Enter, Char('y'), Enter]);
+    let Work::Chat(t) = rx.try_recv().unwrap() else {
+        panic!()
+    };
+    let Op::Lane(b) = &t.op else { panic!() };
+    assert_eq!(b.prompt, "Review\nthis");
+    assert!(rx.try_recv().is_err());
+    s.paste("next draft");
+    s.key(
+        KeyEvent::new(Char('n'), KeyModifiers::CONTROL),
+        false,
+        false,
+    );
+    s.update((0, t.id, Ok(Outcome::Progress("partial".into()))));
+    assert_eq!(s.chats[0].progress, "partial");
+    assert!(s.chats[1].progress.is_empty());
+    s.update((0, t.id, Ok(Outcome::Text("done".into(), "detail".into()))));
+    assert_eq!(s.chats[0].unread, 1);
+    assert_eq!(s.drafts[0], "next draft");
+    s.paste("/week");
+    keys(&mut s, &[Enter, Esc]);
+    s.update((1, 1, Ok(Outcome::Text("late".into(), String::new()))));
+    assert!(!render(&mut s, 80, 24).contains("late"));
+    assert_eq!(s.drafts[1], "/week");
+}
+#[test]
+fn demo_clash_journey() {
+    let mut s = sample(Mode::Plain);
+    s.readonly = false;
+    let (tx, rx) = mpsc::sync_channel(4);
+    s.send = Some(tx);
+    let (a, _) = mpsc::sync_channel(1);
+    let (b, updates) = mpsc::sync_channel(4);
+    let ui = thread::current();
+    thread::spawn(move || workers::worker(true, rx, a, b, ui));
+    s.paste("/add today 16:30 330 Lab");
+    keys(&mut s, &[Enter]);
+    s.update(updates.recv_timeout(Duration::from_secs(2)).unwrap());
+    let screen = render(&mut s, 80, 24);
+    assert!(
+        screen.contains("Clash 1 / 2") && screen.contains("Clash 2 / 2"),
+        "{screen}"
+    );
+    for _ in 0..2 {
+        keys(&mut s, &[Enter, Enter, Char('y')]);
+        s.update(updates.recv_timeout(Duration::from_secs(2)).unwrap());
+    }
+    assert!(render(&mut s, 160, 45).contains("Booked"));
+}
+#[test]
+fn chat_and_card_snapshots() {
+    use chrono::TimeZone;
+    use scholar_core::{EventRequest, proposal::Proposal};
+    for (w, h) in [(80, 24), (160, 45)] {
+        let mut s = sample(Mode::Plain);
+        s.chats[0].log.push(chat::Entry {
+            text: "10:10  YOU  Check sync tests".into(),
+            detail: "Reviewed handoff".into(),
+            open: false,
+        });
+        s.chats[0].progress = "Job R17  @codex-1  running\nChecking offline mode...".into();
+        for name in ["chat", "proposal"] {
+            if name == "proposal" {
+                let start = Local
+                    .with_ymd_and_hms(2026, 12, 23, 14, 0, 0)
+                    .single()
+                    .unwrap();
+                let end = start + chrono::Duration::hours(1);
+                let r = EventRequest::new("Lab prep".into(), start, end, None).unwrap();
+                let mut p = Proposal::default();
+                p.clashes.push((
+                    scholar_core::Event {
+                        id: "1".into(),
+                        title: "Office hours".into(),
+                        start,
+                        end,
+                    },
+                    "Calendar",
+                ));
+                s.chats[0].review(workers::Op::Book(r, p));
+            }
+            let text = render(&mut s, w, h).replace(
+                &Local
+                    .with_ymd_and_hms(2026, 12, 23, 14, 0, 0)
+                    .single()
+                    .unwrap()
+                    .format("%:z")
+                    .to_string(),
+                "-05:00",
+            );
+            let path = format!("src/screen/snapshots/{name}-{w}.txt");
+            if std::env::var_os("UPDATE_SCHOLAR_SNAPSHOTS").is_some() {
+                std::fs::write(&path, &text).unwrap()
+            }
+            assert_eq!(text, std::fs::read_to_string(path).unwrap())
+        }
+    }
+}
