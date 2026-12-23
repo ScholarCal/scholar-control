@@ -332,6 +332,59 @@ Each pair shows the same task at 80×24 and 160×45. `>` marks focus, `_` the ca
 +--------------------------++----------------------------------------------------------------------------------------++----------------------------------------+
 ```
 
+## ScholarCal branding
+
+The splash is the first interactive Home paint. Put the same mascot beside the empty chat suggestions and a static mark beside ScholarCal in the navigation header. Keep the composer focused from launch. The first message replaces the large art. These are placement sketches of the settled state, with color flattened for Markdown.
+
+```text
+Home / splash / empty chat                  Sidebar
+      ▄▄████▄▄
+    ▄█▀      ▀█▄    ScholarCal               ▄███▄  ScholarCal
+   █  ▄██████▄  █   What would you like      █ ▪▪█  [ New chat ]
+  █  █▀      ▀█  █  to plan?                 ▀██▀⠁  Search
+  █  █ ▄▄  ▄▄ █ ▄█▀
+  █  ▀█▄▄▄▄▄▄█▄█▀   [ Find 90 minutes ]
+   █▄   ▄▄██▀▀ █    [ Check lanes ]
+  ▄▄████▀▀▄▄▄█▀
+      ▀▀▀▀▀         > _
+```
+
+```text
+NO_COLOR                         Sidebar
+    .------.
+   / .----. \    ScholarCal        .---.  ScholarCal
+  | ( o  o ) | /  [ Check lanes ]  (o o)  [ New chat ]
+   \ '----' _/                     '--/   Search
+  --'------'     > _
+```
+
+| Terminal | Large mark limit (cells) | Source samples per half-block frame | Sidebar limit |
+| --- | --- | --- | --- |
+| 80×24 | 20×10 beside actions | 20×20 | 6×3 in F2 drawer |
+| 160×45 | 36×18 above actions | 36×36 | 6×3 in left pane |
+
+Fit within the available space. Shrink or hide decorative art before displacing a control, draft or footer. In truecolor, pair upper and lower RGB samples as foreground and background on `▀`, using `▄` or `█` for lower-only or solid fills. Composite transparency against the current surface. Without truecolor use Braille dots (2×4 samples per cell) for the silhouette and visor highlights. With unsupported glyphs or `NO_COLOR` use plain ASCII. Under `NO_COLOR` reset both colors and disable motion.
+
+### Icon colors and motion
+
+Sampled from [AppIcon-1024-dark.png](https://github.com/ethanrxla/smartcalendar/blob/5b61f37ac8302e637ffdc48f8b9ac1da9f64f117/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-1024-dark.png) at zero-based (x, y) from the top left. In Midnight keep the existing shell colors below and use this palette in the artwork.
+
+| Icon sample | Pixel | Midnight use |
+| --- | --- | --- |
+| Deep navy `#0C1220` | (698, 276) | Mark background and visor shadows |
+| ScholarCal blue `#3C80DA` | (566, 554) | Head and ring |
+| Light-blue glow `#7CD9FB` | (168, 458) | Eyes and rim highlights |
+| Violet `#7A60FC` | (650, 674) | Orbit trail |
+
+Daylight keeps its dark text and focus colors. Retain dark edges around pale highlights on the light surface. Keep the wordmark and action labels in theme text colors throughout the animation.
+
+**Phase 2 generation contract.** Commit `scripts/brand/gif_to_frames.py` and its generated `crates/scholar/src/screen/brand_frames.rs` together. Use the [real logo GIF](https://github.com/ethanrxla/smartcalendar/blob/5b61f37ac8302e637ffdc48f8b9ac1da9f64f117/public/images/brand/scholarcal_logo.gif) for motion and the dark icon for the static mark. The human-orbit GIFs under `docs/brand/sources/` and `companion/robot.html` are visual references. No hand-authored animation frames.
+
+1. Accept local GIF and PNG paths. Pin the decoder and resampler versions. Record source revision, SHA-256 digests, dimensions and delays in generated comments. Omit paths and timestamps.
+2. Honor GIF disposal, offsets and transparency on the full 384×384 canvas before sampling each frame. Keep one fixed transform across the sequence so the entrance, orbit and scale changes survive. Downsample premultiplied RGBA with a fixed box filter and rounding rule. Emit both sizes, delays and static variants in stable row order. Regenerate and review the diff on logo changes. Normal Rust builds need no Python, network or image files.
+3. Paint embedded frame 0 immediately with the wordmark and live controls. The opening is faint. Use the icon for static views. A worker schedules the 44 frames at source timing (50 ms each, 20 fps, 2.2 s total). Use elapsed time, skip late frames and invalidate only the art region. Input always wins. Play once on entry, settle on the icon and stop ticks at idle or when hidden. Cancel on typing. With `--no-anim`, reduced motion or `NO_COLOR`, start static and never schedule ticks.
+
+
 ## Moving around
 
 At 132 columns and above, reserve 28 cells for navigation and 42 for the inspector, including borders. Give the center the rest. Below 132 use drawers, one at a time. At less than 80×24 offer a resize hint and quit. Preserve state on every resize. Wrap by display cells, scroll long cards vertically, and keep the focused action and footer visible. The right pane scrolls independently, with the next event pinned above the remaining agenda on short screens.
@@ -356,6 +409,31 @@ Start with ScholarCal selected. Keep each tab's draft, transcript, scroll, desti
 - Model and Effort pickers show only supported combinations for the destination. Show fixed defaults and why controls are locked when the API or routing offers no override. Never append invented fields or command flags.
 - Read only starts on. It permits browsing and local drafting, blocks all mutations including lane toggles, job enqueue and potentially writing assistant calls. Turning it off grants no extra server scope. Show destination and permission state on every review.
 - Switching workers opens **Preview handoff**. Start with the new instruction and user-selected completed excerpts. Show destination, repo, branch, title, exact outgoing brief, omitted turns, length and any configured runner side effects such as calendar logging. Separate runner-added identifiers and continuation context from the user brief. Exclude hidden tool data, credentials, raw logs and unrelated calendar details. Allow removing excerpts or editing before **Confirm enqueue**. Changing destination or content invalidates approval. Cancel keeps the original draft. Never silently fail over or truncate.
+
+## How it's built and installed
+
+Today `scholar` is one Rust binary. It does not install coordination. The proposed TUI stays in that binary. Calendar and ScholarCal chat need no runner. Live Lanes needs Node.js 22.18 or newer, the `scholar-coordination` npm CLI and project-specific runner state on the hub. The operator configures SSH access from the hub to SSH lane hosts and signs in to each provider CLI on its lane. Installing the hub tools alone leaves worker access and the dispatch loop to the operator.
+
+### Proposed setup flow
+
+Never install silently. On first opening live Lanes, offer the same guided check as `scholar setup coordination`. Keep the rest of the workspace usable on decline or failure.
+
+```text
+Lanes · Not set up
+Coordination is missing on this hub.
+[ Set up coordination ]                         Esc Back
+```
+
+1. From the selected hub checkout detect Node and its version, npm if installation is needed, and `scholar-coordination --version`. If available, resolve `scholar-coordination state-dir` and check for initialized project state. Explain missing prerequisites or unreadable state. Never install Node, elevate privileges or overwrite damaged configuration.
+2. Preview the checkout, global install scope and exact pending commands in order. The proposed install step is `npm i -g scholar-coordination`, subject to package availability verification before release. For missing project state the step is `scholar-coordination init` in that checkout. Skip completed steps. After installation probe state again before offering init. Require explicit approval for each change. Cancel, read-only mode or absent interactive consent permits checks only. Demo never probes the machine.
+3. Stop on failure, show a sanitized reason and let the same action recheck before retry. Verify with `scholar-coordination runner status`. Distinguish an initialized hub with no configured lanes or a stopped loop from missing setup. Verification never starts a job.
+
+### Runner boundary
+
+For npm installs invoke `scholar-coordination runner …` and `scholar-coordination state-dir` as subprocesses. The script forms below describe the equivalent source checkout. Prefer the proposed versioned `runner status --json` contract under **Capacity is a hard gate** so the runner owns state interpretation. Until supported, use the read-only file join below for legacy versions. Reject malformed or unknown schemas as stale and block dispatch. Keep all mutations behind CLI commands.
+
+A later Rust port could remove Node and npm from hub setup and avoid subprocess startup latency. Until the npm runner retires, two implementations would need matching locks, queue formats, quota checks and continuation behavior. Keep one runner implementation for v1.
+
 
 ## Lanes and Jobs
 
@@ -449,6 +527,10 @@ Use ratatui TestBackend snapshots with a fixed clock, invented records and deter
 | TUI-013 | MUST satisfy all four release budgets and isolate blocking work. | Run the measurement matrix above and audit worker boundaries. |
 | TUI-014 | SHOULD support mouse selection and scrolling. | Compare pointer and equivalent keyboard transitions, repeat with mouse disabled. |
 | TUI-015 | SHOULD preserve reading position during streamed updates. | Scroll up, append chunks, resize and verify the anchor and End behavior. |
+| TUI-016 | MUST reproduce the source motion deterministically. | Generate twice in separate directories and byte-compare both outputs with the committed module. Check both sizes, all 44 delays and composited reference frames. |
+| TUI-017 | MUST show an interactive branded splash and respect motion settings. | Snapshot 80×24 at time zero in truecolor and NO_COLOR, including cell colors and caret. Check Braille, sidebar and wide bounds. With a fake clock verify skipped ticks, immediate typing, idle stop and zero ticks for each opt-out. Repeat TUI-013 during playback. |
+| TUI-018 | MUST require consent for coordination setup and verify the hub. | Fake executables capture cwd and argv. Cover missing Node, existing state, decline, read only, failed install, retry, init and status. Assert no unapproved writes, no dispatch and no probes in demo. |
+| TUI-019 | MUST support structured runner reads and legacy state safely. | Compare versioned JSON and legacy file fixtures. Reject bad versions, partial reads and invalid samples. Assert no direct state writes. |
 
 TRM-001–007 and TRM-011 apply throughout. Retain TRM-008–010 as cross-repository and release obligations. Check generated Rust and TypeScript types against OpenAPI in CI, verify checksums for macOS, Windows and Linux and in the installer, and test installation docs against published packages. This design does not claim those deliverables have shipped.
 
@@ -469,3 +551,5 @@ TRM-001–007 and TRM-011 apply throughout. Retain TRM-008–010 as cross-reposi
 | Which themes? | Midnight by default, Daylight on request, NO_COLOR always wins. | recommended default, not confirmed |
 | How long should history last? | Keep TUI transcripts and enable reasons in memory for the session. Runner history remains on the hub. | recommended default, not confirmed |
 | How long should overlap consent last? | Off on launch. Explicit opt-in lasts this session and only covers overlap approval. | recommended default, not confirmed |
+| How should the mascot move? | Play the source GIF once on entry, then hold the icon. Respect motion and color opt-outs. | recommended default, not confirmed |
+| How should Lanes install coordination? | Offer explicit setup on the hub in phase 3. Keep the npm runner behind the CLI and defer a Rust port. | recommended default, not confirmed |
