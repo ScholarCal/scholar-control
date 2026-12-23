@@ -44,3 +44,5 @@ cargo run --locked -p scholar -- --version
 ```
 
 For the Rust one-line calendar commands, see the [command reference](docs/commands.md).
+
+See the [proposed Rust workspace, lane controls and scheduling flow](docs/tui.md).
