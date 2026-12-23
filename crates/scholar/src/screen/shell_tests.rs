@@ -1,0 +1,228 @@
+use super::{shell::*, theme::*, *};
+use crossterm::event::{KeyCode::*, KeyEvent, KeyEventKind, KeyModifiers};
+use ratatui::{backend::TestBackend, style::Color};
+fn sample(mode: Mode) -> Shell {
+    Shell::new(
+        true,
+        Theme { mode, day: false },
+        NaiveDate::from_ymd_opt(2026, 12, 23).unwrap(),
+        true,
+    )
+}
+fn keys(s: &mut Shell, keys: &[event::KeyCode]) {
+    for k in keys {
+        s.key(KeyEvent::new(*k, KeyModifiers::NONE), false, false)
+    }
+}
+fn palette(s: &mut Shell, q: &str) {
+    s.key(
+        KeyEvent::new(Char('k'), KeyModifiers::CONTROL),
+        false,
+        false,
+    );
+    for c in q.chars() {
+        keys(s, &[Char(c)])
+    }
+    keys(s, &[Enter]);
+}
+fn render(s: &mut Shell, w: u16, h: u16) -> String {
+    let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
+    t.draw(|f| layout::draw(f, s)).unwrap();
+    let b = t.backend().buffer();
+    if s.theme.mode == Mode::Plain {
+        assert!(
+            b.content
+                .iter()
+                .all(|c| c.fg == Color::Reset && c.bg == Color::Reset)
+        )
+    }
+    b.content
+        .chunks(w as usize)
+        .map(|row| {
+            let text = row.iter().map(|c| c.symbol()).collect::<String>();
+            format!("{}\n", text.trim_end())
+        })
+        .collect()
+}
+#[test]
+fn snapshots() {
+    for (w, h) in [(80, 24), (160, 45)] {
+        let mut s = sample(Mode::Plain);
+        for (name, v) in [("home", View::Home), ("lanes", View::Lanes)] {
+            s.view = v;
+            let text = render(&mut s, w, h);
+            let path = format!("src/screen/snapshots/{name}-{w}.txt");
+            if std::env::var_os("UPDATE_SCHOLAR_SNAPSHOTS").is_some() {
+                std::fs::write(&path, &text).unwrap()
+            }
+            assert_eq!(text, std::fs::read_to_string(path).unwrap());
+            s.theme.mode = Mode::Rgb;
+            let dark = render(&mut s, w, h);
+            s.theme.day = true;
+            assert_eq!(dark.replace("Midnight", "Daylight"), render(&mut s, w, h));
+            s.theme.day = false;
+            s.theme.mode = Mode::Plain;
+        }
+    }
+}
+#[test]
+fn animation_and_drawers() {
+    assert_eq!(
+        [0, 49, 50, 951, 2199, 2200, 99999].map(brand::frame),
+        [0, 0, 1, 19, 43, 44, 44]
+    );
+    let mut s = sample(Mode::Rgb);
+    assert_eq!(s.frame, 0);
+    let mut t = Terminal::new(TestBackend::new(80, 24)).unwrap();
+    t.draw(|f| layout::draw(f, &mut s)).unwrap();
+    assert_eq!(t.get_cursor_position().unwrap(), (4, 17).into());
+    assert_eq!(t.backend().buffer()[(4, 17)].fg, Color::Rgb(120, 217, 255));
+    assert!(
+        t.backend()
+            .buffer()
+            .content
+            .iter()
+            .any(|c| c.symbol() == "▀")
+    );
+    assert_eq!(sample(Mode::Plain).frame, brand::STILL);
+    assert!(render(&mut s, 131, 24).contains("Check lanes"));
+    assert!(!render(&mut s, 131, 24).contains("codex-1"));
+    assert!(render(&mut s, 132, 24).contains("codex-1"));
+    keys(&mut s, &[Char('z'), F(2), Down, F(3), Esc]);
+    assert_eq!(s.frame, brand::STILL);
+    assert_eq!(s.pane, Pane::Main);
+    assert_eq!(s.drafts[0], "z");
+    s.theme.mode = Mode::Braille;
+    s.drafts[0].clear();
+    assert!(
+        render(&mut s, 160, 45)
+            .chars()
+            .any(|c| ('\u{2801}'..='\u{28ff}').contains(&c))
+    );
+    for kind in [KeyEventKind::Release, KeyEventKind::Repeat] {
+        s.key(
+            KeyEvent::new_with_kind(Char('q'), KeyModifiers::NONE, kind),
+            false,
+            false,
+        )
+    }
+    assert!(!s.quit);
+}
+#[test]
+fn consent_and_selection() {
+    let mut s = sample(Mode::Plain);
+    palette(&mut s, "codex-1");
+    keys(&mut s, &[Enter]);
+    assert_eq!(s.dialog, Dialog::None);
+    assert!(s.readonly);
+    palette(&mut s, "settings");
+    keys(&mut s, &[Enter]);
+    palette(&mut s, "lanes");
+    keys(&mut s, &[Enter, Char(' '), Enter]);
+    assert_eq!(s.dialog, Dialog::Reason);
+    keys(&mut s, &[Char('x'), Enter, Esc]);
+    assert!(!s.board.lanes[0].disabled);
+    keys(&mut s, &[Enter, Char('a'), Enter, Char('y')]);
+    assert_eq!(s.board.lanes[0].reason, "a");
+    keys(&mut s, &[Enter, Char('b'), Enter, Char('y')]);
+    assert!(!s.board.lanes[0].disabled);
+    assert!(s.activity[1].ends_with(": b"));
+    assert!(s.request.is_none());
+    s.demo = false;
+    s.finish(
+        hub::Request::Read,
+        Ok(hub::Hub::Missing(hub::Step::Install, "/sample".into())),
+    );
+    keys(&mut s, &[Enter, Esc]);
+    assert!(s.request.is_none());
+    keys(&mut s, &[Enter, Char('y')]);
+    assert!(matches!(
+        s.request,
+        Some(hub::Request::Setup(hub::Step::Install))
+    ));
+}
+#[test]
+fn capacity() {
+    let mut lane = demo_lanes::sample().lanes.remove(0);
+    for (left, expected) in [(9.9, "CAPPED"), (10., "CAPPED"), (10.01, "READY")] {
+        lane.left[1] = Some(left);
+        assert_eq!(lane.status(), expected);
+    }
+    lane.age = Some(61);
+    assert_eq!(lane.status(), "STALE");
+    lane.disabled = true;
+    assert_eq!(lane.status(), "DISABLED");
+    let data = serde_json::json!({"version":1,"stopped":false,"lanes":{"x":{"provider":"Codex","transport":"ssh","host":"desk","usage_cap":90,"max_in_flight":2}},"jobs":[{"lane":"x","status":"dispatching"},{"lane":"x","status":"queued_cont"},{"lane":"auto","status":"queued"}],"limits":{"x":{"at":100,"usedPercent":41}}});
+    let parse = |v: &serde_json::Value| lanes::parse(&v.to_string(), None, 110.);
+    let board = parse(&data).unwrap();
+    let l = &board.lanes[0];
+    assert_eq!(
+        (board.auto, l.running, l.waiting, l.left),
+        (1, 1, 1, [None, None, Some(59.)])
+    );
+    let legacy = lanes::parse(&data.to_string(), Some((&data.to_string(), false)), 110.).unwrap();
+    assert_eq!(legacy.lanes, board.lanes);
+    let mut data = data;
+    data["limits"]["x"]["usedPercent"] = 101.into();
+    assert_eq!(parse(&data).unwrap().lanes[0].status(), "UNKNOWN");
+    data["limits"]["x"] =
+        serde_json::json!({"at":108,"applicable":["weekly","5h"],"weekly_left":50});
+    assert_eq!(parse(&data).unwrap().lanes[0].status(), "UNKNOWN");
+    data["version"] = 2.into();
+    assert!(parse(&data).is_err());
+    assert!(lanes::parse("{", None, 0.).is_err());
+    assert_eq!(lanes::clean("\x1b[31mabc\x1b[0m"), "abc");
+}
+
+#[test]
+fn truecolor_frame_zero() {
+    let mut s = sample(Mode::Rgb);
+    let mut t = Terminal::new(TestBackend::new(80, 24)).unwrap();
+    t.draw(|f| layout::draw(f, &mut s)).unwrap();
+    let mut text = render(&mut s, 80, 24);
+    // Record every non-canvas art sample to catch palette or alpha regressions.
+    for y in 3..13 {
+        for x in 12..32 {
+            let cell = &t.backend().buffer()[(x, y)];
+            if cell.symbol() != " " {
+                text.push_str(&format!(
+                    "{x},{y} {} {:?} {:?}\n",
+                    cell.symbol(),
+                    cell.fg,
+                    cell.bg
+                ));
+            }
+        }
+    }
+    let path = "src/screen/snapshots/home-rgb-80.txt";
+    if std::env::var_os("UPDATE_SCHOLAR_SNAPSHOTS").is_some() {
+        std::fs::write(path, &text).unwrap()
+    }
+    assert_eq!(text, std::fs::read_to_string(path).unwrap());
+}
+#[test]
+fn stale_and_read_only() {
+    let mut s = sample(Mode::Plain);
+    s.demo = false;
+    s.finish(hub::Request::Read, Err("Offline"));
+    keys(&mut s, &[Enter]);
+    assert_eq!(s.board.lanes.len(), 3);
+    let text = render(&mut s, 80, 24);
+    assert!(text.contains("STALE") && !text.contains("READY"));
+    s.finish(
+        hub::Request::Read,
+        Ok(hub::Hub::Missing(hub::Step::Init, "/sample".into())),
+    );
+    s.request = None;
+    keys(&mut s, &[Enter]);
+    assert!(s.review.is_none() && s.request.is_none());
+    assert!(render(&mut s, 80, 24).contains("Set up coordination"));
+    let mut s = sample(Mode::Plain);
+    s.calendar.page = Page::Browse;
+    palette(&mut s, "calendar");
+    keys(&mut s, &[Char('a')]);
+    assert!(matches!(s.calendar.page, Page::Browse));
+    s.readonly = false;
+    keys(&mut s, &[Char('a'), Char('X'), F(2), Esc]);
+    assert!(matches!(&s.calendar.page,Page::Edit(form) if form.fields[0]=="X"));
+}

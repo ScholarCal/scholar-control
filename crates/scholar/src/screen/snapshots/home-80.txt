@@ -1,0 +1,24 @@
++> Home [demo]  F2 Menu   Ctrl+K Search   F3 Lanes / Today --------------------+
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|               .------.           ScholarCal                                  |
+|              / .----. \          What would you like to plan?                |
+|             | ( o  o ) | /                                                   |
+|              \ '----' _/         [ Check lanes ]   Enter                     |
+|             --'------'           Calendar and commands   Ctrl+K              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|   Local draft  /  Chat 1  /  Read only                                       |
+| > _                                                                          |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+| F2 Menu    Ctrl+K Search    F3 Lanes    Ctrl+C Quit                          |
++------------------------------------------------------------------------------+

@@ -74,14 +74,18 @@ fn browse(f: &mut Frame, area: Rect, s: &State, accent: Style) {
     );
 }
 
+#[cfg(test)]
 pub fn view(f: &mut Frame, s: &State, demo: bool, color: bool) -> u16 {
+    inside(f, s, demo, color, f.area())
+}
+pub fn inside(f: &mut Frame, s: &State, demo: bool, color: bool, area: Rect) -> u16 {
     let accent = if color {
         Style::default().fg(Color::Cyan)
     } else {
         Style::default()
     };
     let [header, body, warnings, status, keys] =
-        Layout::vertical([Length(1), Min(1), Length(1), Length(1), Length(1)]).areas(f.area());
+        Layout::vertical([Length(1), Min(1), Length(1), Length(1), Length(1)]).areas(area);
     let mode = if demo { " [demo]" } else { "" };
     f.render_widget(
         Line::styled(

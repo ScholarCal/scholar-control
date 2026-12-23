@@ -181,12 +181,26 @@ fn main() -> ExitCode {
         .filter(|arg| *arg != "--json" && *arg != "--demo")
         .map(|arg| arg.to_str())
         .collect();
-    if words.as_deref() == Some(&[])
+    if words.as_deref() == Some(&["setup", "coordination"]) && !json {
+        if demo {
+            println!("Demo: coordination setup skipped.");
+            return ExitCode::SUCCESS;
+        }
+        return match screen::setup() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    let still = words.as_deref() == Some(&["--no-anim"]);
+    if (words.as_deref() == Some(&[]) || still)
         && !json
         && io::stdin().is_terminal()
         && io::stdout().is_terminal()
     {
-        return match screen::run(demo) {
+        return match screen::run(demo, still) {
             Ok(()) => ExitCode::SUCCESS,
             Err(_) => {
                 eprintln!("Could not run the terminal view.");

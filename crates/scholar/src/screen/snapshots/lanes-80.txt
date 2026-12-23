@@ -1,0 +1,24 @@
++> Lanes [demo]  F2 Menu   Ctrl+K Search   F3 Lanes / Today -------------------+
+|                                                                              |
+|  1 ready   1 disabled   1 capped   1 auto waiting                            |
+|  > codex-1  /  Codex  /  studio                                              |
+|  READY  1/2 running  0 waiting                                               |
+|  5h [#######...] 70% LEFT  Weekly [####......] 40% LEFT                      |
+|  Sample 4s ago  /  >10% LEFT                                                 |
+|                                                                              |
+|  claude-2  /  Claude  /  desk                                                |
+|  DISABLED  0/1 running  1 waiting                                            |
+|  Reason  Reserved for review                                                 |
+|  5h --  Weekly --  Overall [#####.....] 55% LEFT                             |
+|  Sample 4s ago  /  >10% LEFT                                                 |
+|                                                                              |
+|  gemini-a  /  Gemini  /  hub                                                 |
+|  CAPPED  0/1 running  0 waiting                                              |
+|  5h --  Weekly [#.........] 10% LEFT                                         |
+|  Sample 4s ago  /  >10% LEFT                                                 |
+|                                                                              |
+|                                                                              |
+|  [ Disable ]   Read only   r Refresh   Esc Back                              |
+|                                                                              |
+| Up/Down select    Enter action    Ctrl+K Settings    q Quit                  |
++------------------------------------------------------------------------------+
