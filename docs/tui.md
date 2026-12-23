@@ -331,3 +331,59 @@ Each pair shows the same task at 80×24 and 160×45. `>` marks focus, `_` the ca
 |                          || Tab action   Enter choose   Esc back to draft                                          ||                                        |
 +--------------------------++----------------------------------------------------------------------------------------++----------------------------------------+
 ```
+
+## Moving around
+
+At 132 columns and above, reserve 28 cells for navigation and 42 for the inspector, including borders. Give the center the rest. Below 132 use drawers, one at a time. At less than 80×24 offer a resize hint and quit. Preserve state on every resize. Wrap by display cells, scroll long cards vertically, and keep the focused action and footer visible. The right pane scrolls independently, with the next event pinned above the remaining agenda on short screens.
+
+| Where | Interaction |
+| --- | --- |
+| Anywhere | Ctrl+N starts an empty tab. Ctrl+K searches local messages, conversations, commands, lanes and settings. Arrows select, Enter opens, Esc dismisses. Every shortcut has a palette action. |
+| Navigation | New chat, Search, Calendar, Lanes, Jobs / Inbox, then recent conversations with unread counts. Theme and Settings stay at the bottom. Opening an unread item jumps to its turn. Pending reviews stay until answered or dismissed. |
+| Focus | F2/F3 focus or toggle the corresponding side. F6 cycles visible panes. Tab and Shift+Tab traverse controls within a pane, arrows move through lists or tabs. Enter expands a step or activates the selected control. Esc closes the topmost overlay first. |
+| Calendar | Keep Left/Right day, Up/Down event, Enter details, `a` add, Tab fields, Enter review, `y` confirm focused choice, `n`/Esc cancel, `r` refresh. Use the same clash cards as chat. |
+| Composer | Enter submits reads or opens review for actions. Shift+Enter inserts a newline. Offer Ctrl+J where distinguishable and a palette command for terminals that merge key codes. Paste always inserts text. Grow to six rows, then scroll. |
+| Transcript | Page Up pauses following, End resumes. Show speaker, time and status. Enter on a collapsed tool or step reveals sanitized arguments, result and elapsed time. Stream available text in place. Never animate a completed response to simulate streaming. |
+| Interrupt | Esc interrupts the focused turn when no overlay is open. Cancel unsent work, stop local follow for sent work and label it “May still be running”. Keep the draft and link to Jobs or Calendar for reconciliation. Never infer remote cancellation. |
+| Exit | `q` outside text entry or Ctrl+C anywhere restores cursor, alternate screen and raw mode, including on errors or panic. Quitting cannot recall a submitted write. |
+
+### Chat and handoff
+
+Start with ScholarCal selected. Keep each tab's draft, transcript, scroll, destination and controls separate in memory. Allow one outstanding send per chat. A new reply elsewhere increments Inbox without stealing focus. Hold a second draft until the first completes. Switching tabs never sends it.
+
+- Offer `/today`, `/week`, `/free 90m`, `/add`, `/ask`, `/note`, `/undo`, `/lanes`, `/jobs` and `/handoff` with inline completions. Unknown commands stay editable. Ordinary ScholarCal text uses the same reviewed scheduling flow as `/ask`. The separate public `/ask` endpoint answers meeting questions only.
+- The assistant picker selects ScholarCal, auto or a configured lane. A leading `@codex-1` selects that destination visibly. Disambiguate lane and contact matches by kind. A contact inserts a reviewed name from user-provided contacts, never a silent send or invitation. Keep contact data out of worker context by default. For actual invitations direct users to ScholarCal's meeting-request flow.
+- Model and Effort pickers show only supported combinations for the destination. Show fixed defaults and why controls are locked when the API or routing offers no override. Never append invented fields or command flags.
+- Read only starts on. It permits browsing and local drafting, blocks all mutations including lane toggles, job enqueue and potentially writing assistant calls. Turning it off grants no extra server scope. Show destination and permission state on every review.
+- Switching workers opens **Preview handoff**. Start with the new instruction and user-selected completed excerpts. Show destination, repo, branch, title, exact outgoing brief, omitted turns, length and any configured runner side effects such as calendar logging. Separate runner-added identifiers and continuation context from the user brief. Exclude hidden tool data, credentials, raw logs and unrelated calendar details. Allow removing excerpts or editing before **Confirm enqueue**. Changing destination or content invalidates approval. Cancel keeps the original draft. Never silently fail over or truncate.
+
+## Lanes and Jobs
+
+Run from the configured hub checkout. Below, `runner` means `node "$S/runner.ts"` with the installed skill's scripts directory S. Resolve the private state directory using `node "$S/state_dir.ts"` there. Pass separate arguments to a trusted executable without a shell. Do not inherit the TUI's API credential. Read only the fields needed from project state. Never edit runner files directly.
+
+| Action | Runner boundary and result |
+| --- | --- |
+| Open or refresh | `runner status` gives a human summary. For structured fallback join `routing.json` lanes with `queue_state.json` jobs, limits and broken flags by label. Refresh on entry, every five seconds while visible, after commands and on `r`. Keep last good data marked stale on failure. |
+| Disable | Show selected name and running count, collect a nonempty reason, confirm, then `runner lane disable NAME "reason"`. Running jobs continue. Pinned work waits. Show disabled_reason even when folded. |
+| Enable | Review the prior reason, collect a local reason for the session activity list and confirm. Invoke `runner lane enable NAME` with no reason argument. The runner clears disabled_reason and rejects an enable reason. Re-read status. Enabling cannot repair a broken lane. |
+| Enqueue | Write a one-element JSON array to a private, owner-only temporary FILE outside the checkout. Run `runner enqueue --from-jobs FILE`, then remove FILE even on failure. Verify the job in queue state. An operator-managed `runner run` loop performs dispatch. If stopped, show queued and explain how to start it. Never launch workers from chat. |
+| Inbox and reply | Watch `queue_state.json` → `jobs[]` by repo and unique key. Display lane, status, wait_reason, error and each `replies[].{at,status,reply}`. Keep blocked, failed and continuation attempts distinct. Reopening a job never enqueues it. |
+| Follow | For SSH, tail the active attempt's `<mid>.log` by byte offset, resolving only a validated dispatch UUID under the state directory. `<mid>.json` is its receipt. Replace provisional text with the corresponding queue reply once. Reset offsets on a new attempt. For device jobs stream state transitions and append each available reply. Show “Waiting for reply” when only final text is available. |
+
+A lane-addressed chat and the Enqueue form produce the same record. For example:
+
+```json
+[{"repo":"demo/calendar","key":"R17","branch":"review/sync","title":"Review sync tests","prompt":"Review the sync tests.","lane":"codex-1"}]
+```
+
+Generate a unique key per turn. For automatic routing set `lane` to `auto` and restrict `lanes` to the reviewed candidates. Optional `provider` further narrows the set. Reject an empty set. Respect the device brief limit of 8,000 characters including runner framing. On lock contention retain the draft. Before retrying an uncertain enqueue check the original repo/key including terminal jobs, since only active duplicates are suppressed.
+
+### Capacity is a hard gate
+
+Show provider, host alias or device label, state, reason, in_flight/max_in_flight, assigned waiting and sample age. Count dispatching and running as in flight, queued and queued_cont as waiting. Count unassigned auto work separately. Each supported window shows a bar and numeric **% LEFT**. Use `100 - usedPercent` once, retaining precision for decisions. Never relabel an aggregate as a window. Show unavailable windows as `--` and an aggregate as Overall.
+
+The runner's usage_cap is a ceiling on consumption. Each applicable window must have **strictly more** than `100 - usage_cap` left. With a cap of 90, 10% left waits and 11% left passes. The smallest remaining window governs. Block disabled, broken, coordinator, unconfigured, unreachable, full and ineligible workers. Failed, invalid, unknown or stale required readings never count as available.
+
+Recheck at approval. Keep an ineligible pinned request as a draft. For auto, require at least one eligible reviewed candidate. Only the runner may pick and dispatch, rechecking flags, capacity and fresh usage at dispatch including continuations. If capacity changes, wait. Never bypass the gate, move a pin or switch a continuation. A cached display cannot authorize a start.
+
+**Change needed in scholar-coordination:** add `runner status --json`. Current [runner.ts](https://github.com/ethanrxla/scholar-coordination/blob/main/skills/scholar-coordination/scripts/runner.ts) prints text and caches only an aggregate. Request versioned lane and job records, provider, safe host label, counts, flags, reasons, usage_cap, timestamp, applicable windows, separate 5h and weekly remaining values where supported, aggregate remaining and sample errors. Include an explicit fresh sampling option for first use and stale readings (older than 60 seconds). Until then use the file fallback for display, allow a fresh authoritative aggregate for gating, and keep enqueue unavailable without a valid sample. No scraping console prose or changes to the runner in this phase.
