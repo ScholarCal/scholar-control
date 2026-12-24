@@ -20,6 +20,12 @@ pub struct Entry {
 pub struct Chat {
     pub log: Vec<Entry>,
     pub target: String,
+    pub hermes: super::coordinator::Request,
+    pub prompt: Option<super::coordinator::Prompt>,
+    pub answer: String,
+    pub suggested: Option<String>,
+    pub excerpts: Vec<usize>,
+    pub anchor: Option<(usize, String)>,
     pub focus: usize,
     pub scroll: usize,
     pub unread: usize,
@@ -41,7 +47,7 @@ pub struct Chat {
 impl Chat {
     pub fn destination(&self) -> &str {
         if self.target.is_empty() {
-            "ScholarCal"
+            "Coordinator"
         } else {
             &self.target
         }
@@ -69,7 +75,9 @@ impl Shell {
             self.message = "One turn is active. Draft held.".into();
             return;
         }
-        let write = !check && !matches!(op, Op::Today | Op::Week | Op::Free(_));
+        let write = !check
+            && !(self.demo && matches!(op, Op::Coordinator(_)))
+            && !matches!(op, Op::Today | Op::Week | Op::Free(_));
         if write && self.readonly {
             self.message = "Read only. Enable writes in Settings.".into();
             return;
@@ -89,6 +97,11 @@ impl Shell {
         {
             self.message = "Worker busy. Draft retained.".into();
             return;
+        }
+        c.anchor = None;
+        c.suggested = None;
+        if matches!(op, Op::Lane(_)) {
+            c.excerpts.clear();
         }
         c.pending = Some(cancel);
         c.id += 1;
@@ -115,6 +128,21 @@ impl Shell {
             c.progress = text;
             return;
         }
+        if let Ok(Outcome::Step(label, detail)) = result {
+            c.push(label, detail);
+            return;
+        }
+        if let Ok(Outcome::Question(prompt)) = result {
+            c.prompt = Some(prompt);
+            c.answer.clear();
+            c.focus = 0;
+            c.offset = 0;
+            if i != self.tab || self.view != View::Home {
+                c.unread += 1;
+            }
+            return;
+        }
+        c.prompt = None;
         c.pending = None;
         c.progress.clear();
         let Some(op) = c.active.take() else { return };
@@ -122,6 +150,18 @@ impl Shell {
         let mut refresh = false;
         let mut restore = false;
         match result {
+            Ok(Outcome::Coordinated(text)) => {
+                c.suggested = super::coordinator::suggestion(&text);
+                let answer = if let Some(ref s) = c.suggested {
+                    format!("Suggested action  {s}\nF4 opens a draft for review.")
+                } else {
+                    text
+                };
+                c.push(
+                    format!("Coordinator  {answer}"),
+                    format!("Hermes  /  {elapsed} ms"),
+                );
+            }
             Ok(Outcome::Review(p)) => {
                 if let Op::Book(r, _) = op {
                     if !self.drafts[i].is_empty() {
@@ -143,7 +183,7 @@ impl Shell {
                 }
                 c.push(text, format!("{detail}  /  {elapsed} ms"))
             }
-            Ok(Outcome::Assistant(a)) => {
+            Ok(Outcome::Assistant(a, review)) => {
                 let status = a.status.as_deref().unwrap_or("");
                 let mut text = format!(
                     "ScholarCal  {} {}  {}",
@@ -164,7 +204,27 @@ impl Shell {
                 if a.stage.contains("clarif") {
                     restore = true
                 }
-                if a.stage.starts_with("propos") || status == "proposed" {
+                if let Some(review) = review {
+                    let (request, proposal) = *review;
+                    text += "\nNot booked. Review a new personal event before sending.";
+                    if !self.drafts[i].is_empty() {
+                        c.held = std::mem::take(&mut self.drafts[i]);
+                    }
+                    self.drafts[i] = request.draft();
+                    c.cursor = self.drafts[i].len();
+                    c.review(Op::Book(request, proposal));
+                    if self.overlap
+                        && let Some(Op::Book(_, p)) = &c.review
+                    {
+                        c.choice = p.clashes.len();
+                    }
+                } else if a.stage == "conflict" {
+                    text += "\nCheck Calendar and specify the exact time in /add only if unbooked. Review other changes in ScholarCal.";
+                    restore = true;
+                } else if a.stage.starts_with("propos")
+                    || status == "proposed"
+                    || a.stage == "batch_proposal"
+                {
                     text += "\nProposal only. Check /week then /add for a new personal event. Review other changes in ScholarCal."
                 }
                 if status == "running" || a.stage == "running" {
@@ -232,7 +292,12 @@ impl Shell {
         let c = &mut self.chats[self.tab];
         if let Some(flag) = c.pending.take() {
             flag.store(true, Ordering::Release);
-            c.retry = c.active.take();
+            c.prompt = None;
+            c.answer.clear();
+            c.retry = c
+                .active
+                .take()
+                .filter(|op| !matches!(op, Op::Coordinator(_)));
             c.progress.clear();
             c.push(
                 "May still be running. Check Jobs or Calendar.".into(),
@@ -273,6 +338,27 @@ impl Shell {
         let (cmd, arg) = raw
             .split_once(char::is_whitespace)
             .map_or((raw, ""), |(a, b)| (a, b.trim()));
+        if let Some(name) = raw
+            .strip_prefix("@contact:")
+            .or_else(|| raw.strip_prefix("/contact "))
+        {
+            if let Some(found) = self.contacts.iter().find(|n| n.eq_ignore_ascii_case(name)) {
+                self.drafts[i] = format!("{found} ");
+                c.cursor = self.drafts[i].len();
+                c.target = "ScholarCal".into();
+                self.message = "Contact name inserted only. Use ScholarCal for invitations.".into();
+            } else {
+                self.message = "Choose a name from SCHOLAR_CONTACTS.".into();
+            }
+            return;
+        }
+        if let Some(name) = cmd.strip_prefix('@')
+            && self.contacts.iter().any(|n| n.eq_ignore_ascii_case(name))
+        {
+            self.message =
+                format!("Choose @contact:{name} for a name or @lane:{name} for a worker.");
+            return;
+        }
         let op = match cmd {
             "/lanes" | "/jobs" => {
                 let view = if cmd == "/jobs" {
@@ -285,6 +371,25 @@ impl Shell {
                 self.open(view);
                 return;
             }
+            "/enable" | "/disable" => {
+                let Some(pos) = self.board.lanes.iter().position(|l| l.name == arg) else {
+                    self.message = "Unknown lane. Refresh Lanes first.".into();
+                    self.refresh();
+                    return;
+                };
+                if self.board.lanes[pos].disabled != (cmd == "/enable") {
+                    self.message = "Lane already in requested state.".into();
+                    return;
+                }
+                self.selected = pos;
+                self.open(View::Lanes);
+                self.review();
+                return;
+            }
+            "/recover" => Op::Coordinator(super::coordinator::Request {
+                recover: true,
+                ..c.hermes.clone()
+            }),
             "/today" => Op::Today,
             "/week" => Op::Week,
             "/free" => match arg.trim_end_matches('m').parse() {
@@ -353,15 +458,22 @@ impl Shell {
                 self.message = "Unknown command. Type / for choices.".into();
                 return;
             }
-            _ if cmd.starts_with('@') || !c.target.is_empty() => {
-                let (lane, body) = cmd
-                    .strip_prefix('@')
-                    .map_or((c.target.as_str(), raw), |l| (l, arg));
+            _ if cmd.starts_with('@') || (!c.target.is_empty() && c.target != "ScholarCal") => {
+                let (lane, body) = cmd.strip_prefix('@').map_or((c.target.as_str(), raw), |l| {
+                    (l.strip_prefix("lane:").unwrap_or(l), arg)
+                });
                 if self.error.is_some() {
                     self.refresh();
                     return;
                 }
-                match Brief::new(lane, body, &self.board, self.demo) {
+                let mut brief = body.to_owned();
+                for &index in &c.excerpts {
+                    if let Some(entry) = c.log.get(index) {
+                        brief.push_str("\n\nSelected excerpt\n");
+                        brief.push_str(&entry.text);
+                    }
+                }
+                match Brief::new(lane, &brief, &self.board, self.demo) {
                     Ok(b) => Op::Lane(b),
                     Err(e) => {
                         self.message = e.into();
@@ -370,14 +482,18 @@ impl Shell {
                     }
                 }
             }
-            _ => Op::Ask(Action::new(raw.into())),
+            _ if c.target == "ScholarCal" => Op::Ask(Action::new(raw.into())),
+            _ => Op::Coordinator(super::coordinator::Request {
+                text: raw.into(),
+                ..c.hermes.clone()
+            }),
         };
         if raw.chars().count() > 8000 {
             self.message = "Maximum 8,000 characters.".into();
             return;
         }
         match op {
-            Op::Today | Op::Week | Op::Free(_) => self.submit(op, false),
+            Op::Today | Op::Week | Op::Free(_) | Op::Coordinator(_) => self.submit(op, false),
             Op::Book(..) => self.submit(op, true),
             _ => c.review(op),
         }

@@ -4,6 +4,7 @@ use std::sync::Arc;
 use uuid::Uuid;
 #[derive(Clone)]
 pub enum Op {
+    Coordinator(coordinator::Request),
     Today,
     Week,
     Free(u32),
@@ -15,6 +16,7 @@ pub enum Op {
 }
 pub enum Work {
     Calendar(Job),
+    Devices(mpsc::SyncSender<std::collections::HashMap<String, String>>),
     Chat(Box<Turn>),
 }
 pub struct Turn {
@@ -25,9 +27,12 @@ pub struct Turn {
     pub check: bool,
 }
 pub enum Outcome {
+    Step(String, String),
+    Question(coordinator::Prompt),
+    Coordinated(String),
     Text(String, String),
     Review(Proposal),
-    Assistant(Assistant),
+    Assistant(Assistant, Option<Box<(EventRequest, Proposal)>>),
     Progress(String),
 }
 pub type Update = (usize, usize, Result<Outcome>);
@@ -47,7 +52,42 @@ macro_rules! service {
             }
             fn action(&self, op: &Op) -> Result<Outcome> {
                 match op {
-                    Op::Ask(a) => self.ask_detailed(a).map(Outcome::Assistant),
+                    Op::Ask(a) => {
+                        let result = self.review_schedule(a)?;
+                        let mut assistant = result.assistant;
+                        let detail = result
+                            .conflicts
+                            .iter()
+                            .map(ToString::to_string)
+                            .collect::<Vec<_>>()
+                            .join("\n");
+                        let mut review = None;
+                        if let Some(r) = result.draft {
+                            let mut proposal = Proposal::default();
+                            proposal.merge(
+                                Window {
+                                    events: result.conflicts,
+                                    ..Window::default()
+                                },
+                                "Assistant",
+                                &r,
+                            );
+                            match check_calendar(self, &r, proposal) {
+                                Ok(p) => review = Some(Box::new((r, p))),
+                                Err(e) => {
+                                    let msg = assistant.assistant_message.get_or_insert_default();
+                                    msg.push_str(&format!("\nCould not check Calendar. {e}"));
+                                }
+                            }
+                        }
+                        if review.is_none() && !detail.is_empty() {
+                            assistant
+                                .assistant_message
+                                .get_or_insert_default()
+                                .push_str(&format!("\n{detail}"));
+                        }
+                        Ok(Outcome::Assistant(assistant, review))
+                    }
                     Op::Note(a) => self
                         .note(a)
                         .map(|n| Outcome::Text(format!("Saved note {}", n.title), n.id)),
@@ -72,6 +112,15 @@ pub fn coverage(t: bool, p: bool) -> String {
         if p { " CONNECTED PARTIAL" } else { "" }
     )
 }
+fn check_calendar(c: &impl Service, r: &EventRequest, mut p: Proposal) -> Result<Proposal> {
+    let (start, end) = r.interval();
+    let pad = chrono::Duration::days(7);
+    let first = start.checked_sub_signed(pad).ok_or(Error::InvalidEvent)?;
+    let last = end.checked_add_signed(pad).ok_or(Error::InvalidEvent)?;
+    p.merge(c.list_events(first, last)?, "Calendar", r);
+    p.merge(c.busy(first, last)?, "Availability", r);
+    Ok(p)
+}
 fn execute<C: Service>(a: &mut Agenda<C>, t: &Turn) -> Result<Outcome> {
     if t.cancel.load(Ordering::Acquire) {
         return Err(Error::Action("Interrupted"));
@@ -79,11 +128,15 @@ fn execute<C: Service>(a: &mut Agenda<C>, t: &Turn) -> Result<Outcome> {
     let c = a.calendar();
     match &t.op {
         Op::Today | Op::Week => {
-            let w = if matches!(t.op, Op::Today) {
-                a.today()?
-            } else {
-                a.next_seven_days()?
+            let count = if matches!(t.op, Op::Today) { 1 } else { 7 };
+            let today = Local::now().date_naive();
+            let midnight = |d: NaiveDate| {
+                Local
+                    .from_local_datetime(&d.and_hms_opt(0, 0, 0).unwrap())
+                    .earliest()
+                    .ok_or(Error::InvalidEvent)
             };
+            let w = c.agenda_events(midnight(today)?, midnight(today + Days::new(count))?)?;
             Ok(Outcome::Text(
                 format!(
                     "{} events{}\n{}",
@@ -95,7 +148,7 @@ fn execute<C: Service>(a: &mut Agenda<C>, t: &Turn) -> Result<Outcome> {
                         .collect::<Vec<_>>()
                         .join("\n")
                 ),
-                "GET events".into(),
+                "Events + selected calendars".into(),
             ))
         }
         Op::Free(n) => {
@@ -119,11 +172,7 @@ fn execute<C: Service>(a: &mut Agenda<C>, t: &Turn) -> Result<Outcome> {
             ))
         }
         Op::Book(r, old) => {
-            let (start, end) = r.interval();
-            let pad = chrono::Duration::days(7);
-            let mut p = old.clone();
-            p.merge(c.list_events(start - pad, end + pad)?, "Calendar", r);
-            p.merge(c.busy(start - pad, end + pad)?, "Availability", r);
+            let mut p = check_calendar(c, r, old.clone())?;
             if t.check || !p.ready() || p.truncated != old.truncated || p.partial != old.partial {
                 return Ok(Outcome::Review(p));
             }
@@ -226,12 +275,16 @@ pub fn worker(
         {
             continue;
         }
-        if matches!(&job,Work::Chat(t) if matches!(t.op,Op::Lane(_))) {
+        if matches!(&job,Work::Chat(t) if matches!(t.op,Op::Lane(_) | Op::Coordinator(_))) {
             let Work::Chat(t) = job else { unreachable!() };
             if slots.fetch_add(1, Ordering::Relaxed) < 8 {
                 let (slots, tx, ui) = (slots.clone(), tx.clone(), ui.clone());
                 thread::spawn(move || {
-                    follow(*t, demo, tx, ui);
+                    if matches!(t.op, Op::Coordinator(_)) {
+                        coordinator::follow(*t, demo, tx, ui);
+                    } else {
+                        follow(*t, demo, tx, ui);
+                    }
                     slots.fetch_sub(1, Ordering::Relaxed);
                 });
             } else {
@@ -254,6 +307,14 @@ pub fn worker(
             Ok::<_, Error>(())
         };
         match job {
+            Work::Devices(sender) => {
+                if !demo
+                    && get().is_ok()
+                    && let Ok(names) = live.as_ref().unwrap().calendar().device_names()
+                {
+                    let _ = sender.try_send(names);
+                }
+            }
             Work::Calendar(j) => {
                 let r = match &mut sample {
                     Some(Ok(a)) => perform(a, j),

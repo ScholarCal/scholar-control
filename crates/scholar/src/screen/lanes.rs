@@ -6,6 +6,7 @@ pub struct Lane {
     pub name: String,
     pub provider: String,
     pub host: String,
+    pub device: bool,
     pub disabled: bool,
     pub reason: String,
     pub blocked: &'static str,
@@ -40,6 +41,7 @@ impl Lane {
 pub struct Board {
     pub lanes: Vec<Lane>,
     pub auto: usize,
+    pub jobs: Vec<Task>,
     pub stopped: bool,
 }
 
@@ -72,10 +74,20 @@ struct Queue {
     #[serde(default)]
     limits: BTreeMap<String, Sample>,
 }
-#[derive(Deserialize)]
-struct Task {
-    lane: String,
-    status: String,
+#[derive(Deserialize, Clone, Debug)]
+pub struct Task {
+    pub lane: String,
+    pub status: String,
+    #[serde(default)]
+    pub key: String,
+    #[serde(default)]
+    pub repo: String,
+    #[serde(default)]
+    pub branch: String,
+    #[serde(default)]
+    pub title: String,
+    pub wait_reason: Option<String>,
+    pub last_reply: Option<String>,
 }
 #[derive(Deserialize)]
 struct Sample {
@@ -188,6 +200,7 @@ pub fn parse(data: &str, legacy: Option<(&str, bool)>, now: f64) -> Check<Board>
         board.lanes.push(Lane {
             provider: clean(&c.provider),
             host: clean(&host),
+            device: c.transport == "scholarcal",
             name,
             disabled: c.disabled,
             reason: clean(&c.disabled_reason.unwrap_or_default()),
@@ -200,7 +213,7 @@ pub fn parse(data: &str, legacy: Option<(&str, bool)>, now: f64) -> Check<Board>
             age: sample.map(|s| s.1),
         });
     }
-    for job in queue.jobs {
+    for mut job in queue.jobs {
         let waiting = matches!(job.status.as_str(), "queued" | "queued_cont");
         if job.lane == "auto" && waiting {
             board.auto += 1
@@ -211,6 +224,20 @@ pub fn parse(data: &str, legacy: Option<(&str, bool)>, now: f64) -> Check<Board>
             } else if matches!(job.status.as_str(), "running" | "dispatching") {
                 lane.running += 1
             }
+        }
+        // Only complete, unaltered identities can be used for reconnect.
+        if !job.repo.is_empty()
+            && !job.key.is_empty()
+            && clean(&job.repo) == job.repo
+            && clean(&job.key) == job.key
+        {
+            job.lane = clean(&job.lane);
+            job.status = clean(&job.status);
+            job.branch = clean(&job.branch);
+            job.title = clean(&job.title);
+            job.wait_reason = job.wait_reason.map(|t| clean(&t));
+            job.last_reply = job.last_reply.map(|t| clean(&t));
+            board.jobs.push(job);
         }
     }
     Ok(board)
@@ -234,10 +261,12 @@ pub fn clean(s: &str) -> String {
             out.push(c)
         }
     }
-    if let Ok(key) = std::env::var("SCHOLARCAL_API_KEY")
-        && !key.is_empty()
-    {
-        out = out.replace(&key, "[redacted]")
+    for name in ["SCHOLARCAL_API_KEY", "API_SERVER_KEY"] {
+        if let Ok(key) = std::env::var(name)
+            && !key.is_empty()
+        {
+            out = out.replace(&key, "[redacted]")
+        }
     }
     out
 }

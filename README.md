@@ -1,5 +1,19 @@
 # ScholarCal Control
 
+## Rust workspace preview
+
+Run `scholar` for [live Hermes chat, calendar and hub setup](docs/commands.md#live-workspace). Start `scholar --demo` to explore the workspace with invented events and lanes. Use **Ctrl+O** for Calendar, **Ctrl+L** for Lanes, or **F1** for [keyboard shortcuts](docs/commands.md#workspace-shortcuts).
+
+![ScholarCal Home with the chat composer, lane capacity and today’s agenda](docs/images/home.png)
+
+| Calendar and agenda | Review a booking with two clashes |
+| --- | --- |
+| [![Calendar week and selected day](docs/images/calendar.png)](docs/images/calendar.png) | [![A scheduling card with separate Confirm and Reschedule choices](docs/images/schedule.png)](docs/images/schedule.png) |
+| **Lane capacity and status** | **Keyboard shortcuts** |
+| [![Ready, disabled and capped lanes](docs/images/lanes.png)](docs/images/lanes.png) | [![Shortcut help over the lanes view](docs/images/shortcuts.png)](docs/images/shortcuts.png) |
+
+## Python client
+
 A terminal client for [ScholarCal](https://scholarcal.com), written in Python with no packages to install.
 
 - See today's events or the next 7 days

@@ -16,13 +16,16 @@ impl Proposal {
             if e.start >= request.end || e.end <= request.start {
                 continue;
             }
-            if let Some(old) = self
-                .clashes
-                .iter_mut()
-                .find(|(v, _)| v == &e || (!e.id.is_empty() && v.id == e.id))
-            {
+            if let Some(old) = self.clashes.iter_mut().find(|(v, _)| {
+                v == &e
+                    || (!e.id.is_empty() && v.id == e.id)
+                    || ((v.id.is_empty() || e.id.is_empty())
+                        && v.title == e.title
+                        && v.start == e.start
+                        && v.end == e.end)
+            }) {
                 if old.0 != e {
-                    self.accepted.retain(|a| a.id != e.id);
+                    self.accepted.retain(|a| a != &old.0);
                     *old = (e, source);
                 }
             } else {

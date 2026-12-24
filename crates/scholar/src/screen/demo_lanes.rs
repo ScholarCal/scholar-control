@@ -4,6 +4,7 @@ pub fn sample() -> Board {
         name: name.into(),
         provider: provider.into(),
         host: host.into(),
+        device: false,
         disabled,
         reason: if disabled {
             "Reserved for review".into()
@@ -20,6 +21,16 @@ pub fn sample() -> Board {
     };
     Board {
         auto: 1,
+        jobs: vec![Task {
+            lane: "codex-1".into(),
+            status: "running".into(),
+            key: "R17".into(),
+            repo: "demo/calendar".into(),
+            branch: "review/sync".into(),
+            title: "Review sync tests".into(),
+            wait_reason: None,
+            last_reply: None,
+        }],
         stopped: false,
         lanes: vec![
             lane(

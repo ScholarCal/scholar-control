@@ -17,7 +17,7 @@
 |                                                                              |
 | > _                                                                          |
 |                                                                              |
-| [ScholarCal] [Model default] [Effort auto] [Read only] [Steps]               |
+| [Coordinator] [Model default] [Effort auto] [Read only] [Steps]              |
 | Chat 1  Tab controls  Shift+Enter newline  Over clashes off                  |
 |                                                                              |
 | Enter review  Esc interrupt  F5 Retry  Ctrl+K Search  Ctrl+C Quit            |

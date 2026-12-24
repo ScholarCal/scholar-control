@@ -10,7 +10,7 @@ mod session;
 
 pub use booking::{Agenda, AuditLog, Observer};
 pub use demo::DemoCalendar;
-pub use live::{Action, Assistant, LiveCalendar, Note, Undo};
+pub use live::{Action, Assistant, LiveCalendar, Note, ScheduleReview, Undo};
 pub use session::{Access, Session};
 
 use chrono::{DateTime, Local};
@@ -233,6 +233,11 @@ pub struct Plan {
 
 pub trait Calendar {
     fn list_events(&self, start: Moment, end: Moment) -> Result<Window>;
+    /// Calendar views supplement personal events with selected calendar availability.
+    /// Keep list_events unchanged for the one-line commands.
+    fn agenda_events(&self, start: Moment, end: Moment) -> Result<Window> {
+        self.list_events(start, end)
+    }
     fn availability(&self, start: Moment, end: Moment) -> Result<Window>;
     fn create_event(&mut self, request: &EventRequest, force: bool) -> Result<Event>;
     fn usage(&self) -> Result<Usage>;

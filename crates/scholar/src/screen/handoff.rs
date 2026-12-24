@@ -83,11 +83,32 @@ impl Brief {
         .chars()
         .count()
     }
+    pub fn existing(job: &super::lanes::Task) -> Self {
+        Self {
+            repo: job.repo.clone(),
+            branch: job.branch.clone(),
+            key: job.key.clone(),
+            title: job.title.clone(),
+            prompt: String::new(),
+            lane: job.lane.clone(),
+            lanes: vec![],
+            reviewed: vec![],
+        }
+    }
     pub fn preview(&self) -> String {
+        if self.reviewed.is_empty() {
+            return format!(
+                "Following existing job {} {} / {}. No enqueue.",
+                self.repo, self.branch, self.key
+            );
+        }
         format!(
-            "Preview handoff  @{}  {:?}\n{}  {}  /  {}\nJob {} • {} chars with runner repo, branch and dispatch UUID\nAll prior turns omitted. Runner may add continuation context and log to Calendar. Confirm approves both.\n--- Exact brief ---\n{}",
+            "Preview handoff  @{}  {:?}\n{}  {}  /  {}\nJob {} • {} chars with runner repo, branch and dispatch UUID\nOnly selected excerpts included. All other turns omitted. Runner may add continuation context and log to Calendar. Confirm approves both.\n--- Exact brief ---\n{}",
             self.lane,
-            self.reviewed,
+            self.reviewed
+                .iter()
+                .map(|(name, provider, _)| (name, provider))
+                .collect::<Vec<_>>(),
             self.repo,
             self.branch,
             self.title,

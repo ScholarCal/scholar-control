@@ -9,16 +9,16 @@
 |  claude-2  /  Claude  /  desk                                                |
 |  DISABLED  0/1 running  1 waiting                                            |
 |  Reason  Reserved for review                                                 |
-|  5h --  Weekly --  Overall [#####.....] 55% LEFT                             |
+|  Overall [#####.....] 55% LEFT                                               |
 |  Sample 4s ago  /  >10% LEFT                                                 |
 |                                                                              |
 |  gemini-a  /  Gemini  /  hub                                                 |
 |  CAPPED  0/1 running  0 waiting                                              |
-|  5h --  Weekly [#.........] 10% LEFT                                         |
+|  Weekly [#.........] 10% LEFT                                                |
 |  Sample 4s ago  /  >10% LEFT                                                 |
 |                                                                              |
 |                                                                              |
 |  [ Disable ]   Read only   r Refresh   Esc Back                              |
 |                                                                              |
-| Up/Down select    Enter action    Ctrl+K Settings    q Quit                  |
+| Up/Down select    Enter action    Ctrl+G Settings    q Quit                  |
 +------------------------------------------------------------------------------+

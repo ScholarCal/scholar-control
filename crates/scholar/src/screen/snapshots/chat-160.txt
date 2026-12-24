@@ -5,18 +5,15 @@
 |  '--/                    ||                                                                                        || 5h [#######...] 70% LEFT               |
 |                          ||                                                                                        || Weekly [####......] 40% LEFT           |
 |                          ||                                                                                        || Sample 4s ago  /  >10% LEFT            |
-|   New chat     Ctrl+N    ||                                                                                        ||                                        |
-|   Search       Ctrl+K    ||                                                                                        || claude-2  /  Claude  /  desk           |
-|   Calendar               ||                                                                                        || DISABLED  0/1 running  1 waiting       |
-|   Lanes                  ||                                                                                        || Reason  Reserved for review            |
-|   Jobs / Inbox           ||                                                                                        || 5h --                                  |
-|   Chat 1                 ||                                                                                        || Weekly --                              |
-|                          ||                                                                                        || Overall [#####.....] 55% LEFT          |
-|                          ||                                                                                        || Sample 4s ago  /  >10% LEFT            |
+| New chat           Ctrl+N||                                                                                        ||                                        |
+| Search             Ctrl+K||                                                                                        || claude-2  /  Claude  /  desk           |
+| Calendar           Ctrl+O||                                                                                        || DISABLED  0/1 running  1 waiting       |
+| Lanes              Ctrl+L||                                                                                        || Reason  Reserved for review            |
+| Jobs / Inbox       Ctrl+E||                                                                                        || Overall [#####.....] 55% LEFT          |
+| Chat 1           Ctrl+P 1||                                                                                        || Sample 4s ago  /  >10% LEFT            |
 |                          ||                                                                                        ||                                        |
 |                          ||                                                                                        || gemini-a  /  Gemini  /  hub            |
 |                          ||                                                                                        || CAPPED  0/1 running  0 waiting         |
-|                          ||                                                                                        || 5h --                                  |
 |                          ||                                                                                        || Weekly [#.........] 10% LEFT           |
 |                          ||                                                                                        || Sample 4s ago  /  >10% LEFT            |
 |                          ||                                                                                        ||                                        |
@@ -36,10 +33,13 @@
 |                          ||                                                                                        ||                                        |
 |                          ||                                                                                        ||                                        |
 |                          ||                                                                                        ||                                        |
+|                          ||                                                                                        ||                                        |
+|                          ||                                                                                        ||                                        |
+|                          ||                                                                                        ||                                        |
 |                          || > _                                                                                    ||                                        |
 |                          ||                                                                                        || TODAY                                  |
-|                          || [ScholarCal] [Model default] [Effort auto] [Read only] [Steps]                         || Loading...                             |
-|   Theme   Midnight       || Chat 1  Tab controls  Shift+Enter newline  Over clashes off                            ||                                        |
-|   Settings  Read only    ||                                                                                        ||                                        |
+|                          || [Coordinator] [Model default] [Effort auto] [Read only] [Steps]                        || Loading...                             |
+| Theme  Midnight    Ctrl+T|| Chat 1  Tab controls  Shift+Enter newline  Over clashes off                            ||                                        |
+| Settings Read only Ctrl+G||                                                                                        ||                                        |
 |                          || Enter review  Esc interrupt  F5 Retry  Ctrl+K Search  Ctrl+C Quit                      ||                                        |
 +--------------------------++----------------------------------------------------------------------------------------++----------------------------------------+

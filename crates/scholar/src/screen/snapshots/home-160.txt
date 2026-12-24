@@ -5,22 +5,22 @@
 |  '--/                    ||                                                                                        || 5h [#######...] 70% LEFT               |
 |                          ||                                                                                        || Weekly [####......] 40% LEFT           |
 |                          ||                                                                                        || Sample 4s ago  /  >10% LEFT            |
-|   New chat     Ctrl+N    ||                                                                                        ||                                        |
-|   Search       Ctrl+K    ||                                                                                        || claude-2  /  Claude  /  desk           |
-|   Calendar               ||                                                                                        || DISABLED  0/1 running  1 waiting       |
-|   Lanes                  ||                                                                                        || Reason  Reserved for review            |
-|   Jobs / Inbox           ||                                                                                        || 5h --                                  |
-|   Chat 1                 ||                                                                                        || Weekly --                              |
-|                          ||                              .------.                                                  || Overall [#####.....] 55% LEFT          |
-|                          ||                             / .----. \                                                 || Sample 4s ago  /  >10% LEFT            |
-|                          ||                            | ( o  o ) | /                                              ||                                        |
-|                          ||                             \ '----' _/                                                || gemini-a  /  Gemini  /  hub            |
-|                          ||                            --'------'                                                  || CAPPED  0/1 running  0 waiting         |
-|                          ||                                                                                        || 5h --                                  |
-|                          ||                                                                                        || Weekly [#.........] 10% LEFT           |
-|                          ||                                                                                        || Sample 4s ago  /  >10% LEFT            |
+| New chat           Ctrl+N||                                                                                        ||                                        |
+| Search             Ctrl+K||                                                                                        || claude-2  /  Claude  /  desk           |
+| Calendar           Ctrl+O||                                                                                        || DISABLED  0/1 running  1 waiting       |
+| Lanes              Ctrl+L||                                                                                        || Reason  Reserved for review            |
+| Jobs / Inbox       Ctrl+E||                                                                                        || Overall [#####.....] 55% LEFT          |
+| Chat 1           Ctrl+P 1||                                                                                        || Sample 4s ago  /  >10% LEFT            |
+|                          ||                              .------.                                                  ||                                        |
+|                          ||                             / .----. \                                                 || gemini-a  /  Gemini  /  hub            |
+|                          ||                            | ( o  o ) | /                                              || CAPPED  0/1 running  0 waiting         |
+|                          ||                             \ '----' _/                                                || Weekly [#.........] 10% LEFT           |
+|                          ||                            --'------'                                                  || Sample 4s ago  /  >10% LEFT            |
 |                          ||                                                                                        ||                                        |
 |                          ||                                                                                        || 1 auto waiting  /  Enter All lanes     |
+|                          ||                                                                                        ||                                        |
+|                          ||                                                                                        ||                                        |
+|                          ||                                                                                        ||                                        |
 |                          ||                                                                                        ||                                        |
 |                          ||                                                                                        ||                                        |
 |                          ||                                                                                        ||                                        |
@@ -39,7 +39,7 @@
 |                          || > _                                                                                    ||                                        |
 |                          ||                                                                                        || TODAY                                  |
 |                          ||                                                                                        || Loading...                             |
-|   Theme   Midnight       || [ScholarCal] [Model default] [Effort auto] [Read only]  Tab controls                   ||                                        |
-|   Settings  Read only    ||                                                                                        ||                                        |
-|                          || F2 Menu    Ctrl+K Search    F3 Lanes    Ctrl+C Quit                                    ||                                        |
+| Theme  Midnight    Ctrl+T|| [Coordinator] [Model default] [Effort auto] [Read only]  Tab controls                  ||                                        |
+| Settings Read only Ctrl+G||                                                                                        ||                                        |
+|                          || F2 Menu    Ctrl+K Search    F3 Lanes    F1 Help    Ctrl+C Quit                         ||                                        |
 +--------------------------++----------------------------------------------------------------------------------------++----------------------------------------+

@@ -24,16 +24,35 @@ pub fn draw(f: &mut Frame, a: Rect, s: &Shell) {
             continue;
         };
         let active = i == s.nav && s.pane == Pane::Nav;
+        let hint = item.hint();
+        let width = hint.len() as u16;
+        let style = if active {
+            s.theme.accent()
+        } else {
+            s.theme.base(true)
+        };
+        let label = Rect {
+            width: a.width - width - 1,
+            ..a
+        };
+        let keys = Rect {
+            x: a.right() - width,
+            width,
+            ..a
+        };
         line(
             f,
-            a,
+            label,
             y,
-            format!(" {} {}", if active { ">" } else { " " }, item.label(s)),
-            if active {
-                s.theme.accent()
-            } else {
-                s.theme.base(true)
-            },
+            format!("{}{}", if active { ">" } else { " " }, item.name(s)),
+            style,
+        );
+        line(
+            f,
+            keys,
+            y,
+            hint,
+            if active { style } else { s.theme.muted() },
         );
     }
 }

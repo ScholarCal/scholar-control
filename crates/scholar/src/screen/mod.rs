@@ -3,6 +3,7 @@ mod brand_frames;
 mod cards;
 mod chat;
 mod composer;
+mod coordinator;
 mod demo_lanes;
 pub(crate) mod handoff;
 pub(crate) mod hub;
@@ -12,6 +13,7 @@ pub(crate) mod lanes;
 mod layout;
 mod palette;
 mod shell;
+mod shortcuts;
 mod sidebar;
 mod theme;
 mod workers;
@@ -52,7 +54,7 @@ fn perform<C: Calendar>(agenda: &mut Agenda<C>, job: Job) -> Result<Reply> {
             };
             agenda
                 .calendar()
-                .list_events(midnight(first)?, midnight(first + Days::new(7))?)
+                .agenda_events(midnight(first)?, midnight(first + Days::new(7))?)
                 .map(Reply::Week)
         }
         Job::Book(request, force) => agenda.schedule(&request, force).map(Reply::Booked),
@@ -164,6 +166,8 @@ pub fn run(demo: bool, still: bool) -> io::Result<()> {
             }
         })?;
     }
+    let (device_tx, device_rx) = mpsc::sync_channel(1);
+    let mut devices_requested = demo;
     let mut pending = false;
     let mut next = Instant::now();
     let mut visible = false;
@@ -191,7 +195,16 @@ pub fn run(demo: bool, still: bool) -> io::Result<()> {
         }
         if let Ok(reply) = receive.try_recv() {
             pending = false;
+            if !devices_requested && reply.is_ok() {
+                devices_requested = send
+                    .try_send(workers::Work::Devices(device_tx.clone()))
+                    .is_ok();
+            }
             s.calendar.finish(reply);
+            dirty = true;
+        }
+        if let Ok(devices) = device_rx.try_recv() {
+            s.device_names = devices;
             dirty = true;
         }
         if let Ok((op, result)) = done.try_recv() {

@@ -118,3 +118,70 @@ Run `scholar` with terminal input and output, or `scholar --demo` to practice wi
 - Press `r` to refresh or retry a failed request. A booking retry uses the same request, even after approving an overlap. If you quit during booking, check the calendar before starting another booking.
 - Viewing uses read access. Booking needs `agent:write`. If access is denied, quit and restart after updating permissions or logging in again.
 - Press `q` outside text entry or Ctrl+C anywhere to quit.
+
+## Workspace shortcuts
+
+Press **F1** for help in the composer or **?** outside text entry. Esc closes help and returns focus. Navigation works from the center, sidebar and inspector. Close a search or confirmation prompt with Esc before switching views.
+
+| Keys | Action |
+| --- | --- |
+| Ctrl+N / Ctrl+K | Start a chat / search chats, messages, commands and lanes |
+| Ctrl+O / Ctrl+L / Ctrl+E | Open Calendar / Lanes / Jobs and Inbox |
+| Ctrl+G / Ctrl+T | Open Settings / switch theme |
+| Ctrl+P, then 1–9 | Open the matching chat number. Release Ctrl before typing the digit. Use Ctrl+K to find higher numbers. |
+| 1–9 outside text entry | Go straight to the matching chat |
+| F2 / F3 / F6 | Toggle the menu / toggle Lanes and Today / cycle visible panes |
+| F4 in chat | Copy a Coordinator suggestion to an empty draft for review |
+| x in Steps | Select or remove a completed excerpt from the next handoff |
+| F5 in chat | Review a retained retry |
+| Tab / Shift+Tab | Move between controls or form fields. Tab completes a unique suggestion. |
+| Enter / Shift+Enter | Send or review / insert a line break |
+| Ctrl+J / Ctrl+U | Insert a line break where distinguishable / clear the draft |
+| Page Up / Page Down / End | Scroll through a chat / resume following output with End |
+| Arrows / Enter | Select a day or item / show details or actions |
+| a in Calendar / e in Lanes | Start an event / address a draft to the selected lane |
+| r in Calendar or Lanes | Refresh |
+| Enter in Settings / t / o | Toggle writes / switch theme / toggle session overlap consent |
+| y / n in a confirmation | Confirm / cancel |
+| Esc | Close a drawer, go back or interrupt the current turn |
+| q outside text entry / Ctrl+C anywhere | Quit |
+
+If the terminal sends Enter for both line-break combinations, use Ctrl+K and choose **Insert newline**. While typing, question marks and digits are part of the draft. The chat shortcut uses two keystrokes so it also works in terminals that cannot distinguish Ctrl+digit.
+
+
+## Live workspace
+
+Run `scholar` in an interactive terminal for live data. `scholar --demo` runs locally with invented data, including a sample Coordinator, and never starts Hermes or the hub. Try `/today`, `/free 90m` or `/add today 16:30 330 Lab prep` in demo. Select **Settings** with Ctrl+G, press Enter to allow changes and Esc to return. Use `/ask propose lab` to review an assistant proposal.
+
+### Coordinator
+
+The default chat destination is your [Hermes agent](https://hermesagent.com/docs/developer-guide/programmatic-integration). Configure your model and subscription in Hermes. Scholar does not choose a provider. A live turn can use the agent's own tools and permissions, so enable writes before sending. The Coordinator instruction asks Hermes to plan and route work and leave code changes to workers. Your Hermes tool policy still governs what the agent can do.
+
+Each tab uses its own ordinary Hermes session. On first send, Scholar runs `hermes gateway attach --json --start`. If unavailable, start Hermes and try `/recover` to request gateway recovery without resending a message. Each connection uses a fresh ticket. Only loopback WebSockets are accepted. Use **y** to approve a Hermes request once or **n** to deny it. Type a clarification and press Enter to reply. Esc stops local follow and requests an interrupt when connected. Check Hermes for any ongoing work.
+
+When the attach command fails for a new chat, the optional [Hermes API server](https://hermesagent.com/docs/user-guide/features/api-server) fallback requires `API_SERVER_ENABLED=true` and `API_SERVER_KEY` in the environment. It streams from the local server on port 8642 and keeps the same session key within the tab. It uses default model settings and lacks interactive gateway approvals. Open a new chat to return to the gateway.
+
+Tab to destination, model, effort, permissions or steps. Use arrows to change a selection, then Esc to resume editing. List supported Hermes model names in `SCHOLAR_HERMES_MODELS` separated by commas. The gateway receives a per-turn override when a model or reasoning level is selected. Other destinations use their own defaults.
+
+A Coordinator action is a suggestion. **F4** places it in an empty draft. Inspect the text and press Enter to open the requested view, run a read or review a change. Results stay in the TUI unless you explicitly share them. Use **Ctrl+G** to restore read-only mode at any time.
+
+### Schedule and hand off
+
+- `/week` and `/today` include selected shared calendars. Watch for incomplete coverage. `/free 90m` shows available times.
+- `/add today 14:00 60 Lab prep | Room 2` checks a personal event. Enter accepts one clash, Tab changes the selection and **r** returns a time draft with free alternatives. **y** confirms the booking after overlap review. A concurrent change may still overlap. Settings **o** preapproves overlaps for this session only.
+- `/ask MESSAGE` or ordinary text with ScholarCal selected may schedule immediately on confirmation. A supported uncommitted proposal opens its own review. Check Calendar before using F5 to retry an uncertain request. `/undo` reviews the last completed workflow and `/note TEXT` reviews a note.
+- Use `/lanes`, `/jobs`, `/enable NAME` and `/disable NAME` to inspect the hub or review a toggle. In Jobs, arrows select and Enter reopens an existing job without enqueueing. Use **r** to refresh.
+- Address `@codex-1 owner/repo branch :: instruction` to an eligible lane or use `@auto` for the reviewed candidates. Shift+Tab from an empty draft selects Steps. Arrows select a message, **x** marks or removes its visible excerpt and Esc restores the draft. Review the exact brief and possible calendar logging before **y**. Esc keeps the draft. Dispatch requires an operator-managed runner loop.
+- `SCHOLAR_CONTACTS` is an optional comma-separated list of display names. Type `@contact:Alex` and Enter to insert a name in a ScholarCal draft. Use `@lane:Alex` to distinguish a worker. Send actual invitations through ScholarCal.
+
+### Hub configuration
+
+Set `SCHOLAR_HUB_PATH` to an absolute hub checkout path. For a source checkout also set `SCHOLAR_RUNNER_DIR` to the absolute directory containing `runner.ts` and `state_dir.ts`. For example, in PowerShell:
+
+```powershell
+$env:SCHOLAR_HUB_PATH = "$HOME/HermesWork/ops/sc-hub-scholarcal"
+$env:SCHOLAR_RUNNER_DIR = "$HOME/HermesWork/lane-coordinator/skills/scholar-coordination/scripts"
+scholar
+```
+
+Scholar detects this layout when present. Otherwise it uses the current folder and the installed coordination CLI. Runner operations use the selected checkout and never start a dispatch loop. The inspector shows available usage windows and sample age. A device name is resolved once per session when available, otherwise a shortened identifier is shown.

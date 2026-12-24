@@ -5,7 +5,7 @@ use ratatui::{
     layout::Rect,
     style::Style,
     text::Line,
-    widgets::{Block, BorderType, Clear, Paragraph, Wrap},
+    widgets::{Block, BorderType, Clear, Paragraph},
 };
 pub fn line(f: &mut Frame, a: Rect, y: u16, text: impl Into<String>, style: Style) {
     if y < a.height {
@@ -127,7 +127,7 @@ pub fn draw(f: &mut Frame, s: &mut Shell) {
         height: inner.height - 2,
         ..inner
     };
-    let mut footer = " F2 Menu    Ctrl+K Search    F3 Lanes    Ctrl+C Quit";
+    let mut footer = " F2 Menu    Ctrl+K Search    F3 Lanes    F1 Help    Ctrl+C Quit";
     match s.view {
         View::Home => {
             let c = &s.chats[s.tab];
@@ -143,7 +143,10 @@ pub fn draw(f: &mut Frame, s: &mut Shell) {
                     f,
                     body,
                     body.height - 1,
-                    " [ScholarCal] [Model default] [Effort auto] [Read only]  Tab controls",
+                    format!(
+                        " [Coordinator] [Model default] [Effort auto] [{}]  Tab controls",
+                        if s.readonly { "Read only" } else { "Writes on" }
+                    ),
                     s.theme.muted(),
                 )
             } else {
@@ -157,7 +160,7 @@ pub fn draw(f: &mut Frame, s: &mut Shell) {
         }
         View::Lanes => {
             inspector::lanes(f, body, s);
-            footer = " Up/Down select    Enter action    Ctrl+K Settings    q Quit"
+            footer = " Up/Down select    Enter action    Ctrl+G Settings    q Quit"
         }
         View::Settings => {
             line(
@@ -188,24 +191,24 @@ pub fn draw(f: &mut Frame, s: &mut Shell) {
                 s.theme.warn(),
             );
             line(f, body, 6, "  Esc     Home", s.theme.muted());
+            line(
+                f,
+                body,
+                8,
+                "  Coordinator uses your Hermes agent and its tools.",
+                s.theme.warn(),
+            );
+            line(
+                f,
+                body,
+                9,
+                "  Enable writes to send live Coordinator messages.",
+                s.theme.muted(),
+            );
         }
         View::Inbox => {
-            line(f, body, 1, "  Session activity", s.theme.accent());
-            let text = super::inbox::entries(s)
-                .iter()
-                .take(body.height as usize)
-                .cloned()
-                .collect::<Vec<_>>()
-                .join("\n");
-            f.render_widget(
-                Paragraph::new(if text.is_empty() {
-                    "No changes this session.".into()
-                } else {
-                    text
-                })
-                .wrap(Wrap { trim: false }),
-                Rect::new(body.x + 2, body.y + 3, body.width - 4, body.height - 3),
-            );
+            footer = " Up/Down select   Enter open or reconnect   r refresh   Esc back";
+            super::inbox::draw(f, body, s);
         }
     }
     line(f, inner, inner.height - 2, &s.message, s.theme.warn());
@@ -216,7 +219,9 @@ pub fn draw(f: &mut Frame, s: &mut Shell) {
     if wide || s.pane == Pane::Side {
         inspector::draw(f, Rect::new(a.width - 42, 0, 42, a.height), s)
     }
-    if s.dialog != Dialog::None {
+    if matches!(s.dialog, Dialog::Help | Dialog::Jump) {
+        super::shortcuts::draw(f, a, s);
+    } else if s.dialog != Dialog::None {
         inspector::dialog(
             f,
             Rect::new(center.x + 2, 3, center.width - 4, center.height - 6),

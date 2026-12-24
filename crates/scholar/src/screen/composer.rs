@@ -2,8 +2,9 @@ use super::{brand, layout::line, shell::*, theme::Mode};
 use crossterm::event::{KeyCode::*, KeyEvent, KeyModifiers};
 use ratatui::{Frame, layout::Rect, style::Color};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
-pub const COMMANDS: [&str; 10] = [
+pub const COMMANDS: [&str; 14] = [
     "/today", "/week", "/free", "/add", "/ask", "/note", "/undo", "/lanes", "/jobs", "/handoff",
+    "/enable", "/disable", "/recover", "/contact",
 ];
 pub fn rows(s: &str, width: usize) -> Vec<String> {
     let mut out = vec![String::new()];
@@ -27,6 +28,8 @@ impl Shell {
         if d.starts_with('@') {
             return std::iter::once("@auto".into())
                 .chain(self.board.lanes.iter().map(|l| format!("@{}", l.name)))
+                .chain(self.contacts.iter().map(|n| format!("@contact:{n}")))
+                .chain(self.board.lanes.iter().map(|l| format!("@lane:{}", l.name)))
                 .filter(|s| s.starts_with(d))
                 .collect();
         }
@@ -42,6 +45,12 @@ impl Shell {
         }
         let c = &mut self.chats[self.tab];
         if c.review.is_some() {
+            return;
+        }
+        if let Some(prompt) = &c.prompt {
+            if !prompt.approval && c.answer.len() + text.len() <= 8000 {
+                c.answer.extend(text.chars().filter(|ch| !ch.is_control()));
+            }
             return;
         }
         self.frame = brand::STILL;
@@ -60,6 +69,41 @@ impl Shell {
     pub fn compose(&mut self, e: KeyEvent) {
         let k = e.code;
         let ctrl = e.modifiers.contains(KeyModifiers::CONTROL);
+        let c = &mut self.chats[self.tab];
+        if let Some(prompt) = &c.prompt {
+            let value = match k {
+                Esc => {
+                    self.interrupt();
+                    return;
+                }
+                Up | PageUp => {
+                    c.offset = c.offset.saturating_sub(1);
+                    return;
+                }
+                Down | PageDown => {
+                    c.offset = c.offset.saturating_add(1);
+                    return;
+                }
+                Char('y') if prompt.approval && !self.readonly => "once".into(),
+                Char('n') if prompt.approval => "deny".into(),
+                _ if prompt.approval => return,
+                Backspace => {
+                    c.answer.pop();
+                    return;
+                }
+                Char(ch) if !ctrl && !ch.is_control() && c.answer.len() < 8000 => {
+                    c.answer.push(ch);
+                    return;
+                }
+                Enter if !c.answer.trim().is_empty() => std::mem::take(&mut c.answer),
+                _ => return,
+            };
+            if prompt.answer.try_send(value).is_err() {
+                self.message = "Hermes prompt closed.".into();
+            }
+            c.prompt = None;
+            return;
+        }
         if self.chats[self.tab].review.is_some() {
             self.card_key(k);
             return;
@@ -78,21 +122,51 @@ impl Shell {
         match k {
             Esc if c.focus != 0 => c.focus = 0,
             Esc => self.interrupt(),
+            F(4) => {
+                if !d.is_empty() {
+                    self.message = "Keep or clear your current draft first.".into()
+                } else if let Some(text) = c.suggested.take() {
+                    *d = text;
+                    c.cursor = d.len();
+                    c.focus = 0;
+                }
+            }
+            Char('x') if c.focus == 5 && !c.log.is_empty() => {
+                if let Some(i) = c.excerpts.iter().position(|v| *v == c.selected) {
+                    c.excerpts.remove(i);
+                } else if c.pending.is_none() {
+                    c.excerpts.push(c.selected);
+                }
+                self.message = format!(
+                    "{} excerpts selected for the next handoff. x toggles.",
+                    c.excerpts.len()
+                );
+            }
             F(5) => {
                 if let Some(op) = c.retry.clone() {
                     c.review(op)
                 }
             }
-            PageUp => c.scroll = c.scroll.saturating_add(5),
-            PageDown => c.scroll = c.scroll.saturating_sub(5),
+            PageUp => {
+                c.anchor
+                    .get_or_insert_with(|| (c.log.len(), c.progress.clone()));
+                c.scroll = c.scroll.saturating_add(5)
+            }
+            PageDown => {
+                c.scroll = c.scroll.saturating_sub(5);
+                if c.scroll == 0 {
+                    c.anchor = None;
+                }
+            }
             End => {
+                c.anchor = None;
                 c.scroll = 0;
                 c.cursor = d.len()
             }
             Tab | BackTab => c.focus = (c.focus + if k == Tab { 1 } else { 5 }) % 6,
             Enter | Left | Right | Up | Down if c.focus != 0 => match c.focus {
                 1 => {
-                    let mut options = vec![String::new(), "auto".into()];
+                    let mut options = vec![String::new(), "ScholarCal".into(), "auto".into()];
                     options.extend(self.board.lanes.iter().map(|l| l.name.clone()));
                     let n = options.len();
                     let at = options.iter().position(|v| v == &c.target).unwrap_or(0);
@@ -100,6 +174,24 @@ impl Shell {
                         options[(at + if matches!(k, Left | Up) { n - 1 } else { 1 }) % n].clone();
                     c.retry = None;
                     self.refresh()
+                }
+                2 | 3 if c.target.is_empty() && !self.demo => {
+                    let mut options = vec![String::new()];
+                    let value = if c.focus == 2 {
+                        options.extend(self.models.iter().cloned());
+                        if options.len() == 1 {
+                            self.message="Hermes default. Set SCHOLAR_HERMES_MODELS to list supported models.".into()
+                        }
+                        &mut c.hermes.model
+                    } else {
+                        options.extend(["low", "medium", "high"].map(str::to_owned));
+                        &mut c.hermes.effort
+                    };
+                    let n = options.len();
+                    let at = options.iter().position(|s| s == value).unwrap_or(0);
+                    *value =
+                        options[(at + if matches!(k, Left | Up) { n - 1 } else { 1 }) % n].clone();
+                    c.retry = None;
                 }
                 2 | 3 => {
                     self.message = "Locked. This destination controls model and effort.".into()
@@ -165,6 +257,29 @@ pub fn draw(f: &mut Frame, a: Rect, s: &Shell) {
         return super::cards::draw(f, a, s, op);
     }
     let w = a.width as usize - 5;
+    if let Some(prompt) = &c.prompt {
+        let lines = rows(&prompt.label, w);
+        let h = a.height as usize - 4;
+        line(f, a, 0, " HERMES  /  Review request", s.theme.accent());
+        for (i, l) in lines
+            .iter()
+            .skip(c.offset.min(lines.len().saturating_sub(h)))
+            .take(h)
+            .enumerate()
+        {
+            line(f, a, i as u16 + 1, format!(" {l}"), s.theme.base(false));
+        }
+        let reply = if prompt.approval {
+            " y Approve once   n Deny   Up/Down scroll   Esc Interrupt".into()
+        } else {
+            format!(
+                " Enter answer > {}_",
+                rows(&c.answer, w.saturating_sub(16)).last().unwrap()
+            )
+        };
+        line(f, a, a.height - 2, reply, s.theme.warn());
+        return;
+    }
     let pos = c.cursor.min(d.len());
     let mut draft = d.clone();
     draft.insert(pos, '_');
@@ -186,10 +301,20 @@ pub fn draw(f: &mut Frame, a: Rect, s: &Shell) {
         .and_then(|v| v.split_whitespace().next())
         .unwrap_or(c.destination());
     let mut controls = String::new();
+    let model = if target == "Coordinator" && !c.hermes.model.is_empty() {
+        format!("Model {}", c.hermes.model)
+    } else {
+        "Model default".into()
+    };
+    let effort = if target == "Coordinator" && !c.hermes.effort.is_empty() {
+        format!("Effort {}", c.hermes.effort)
+    } else {
+        "Effort auto".into()
+    };
     for (i, label) in [
         target,
-        "Model default",
-        "Effort auto",
+        &model,
+        &effort,
         if s.readonly { "Read only" } else { "Writes on" },
         "Steps",
     ]
@@ -204,7 +329,12 @@ pub fn draw(f: &mut Frame, a: Rect, s: &Shell) {
         f,
         a,
         a.height - 1,
-        if suggestions.is_empty() {
+        if c.focus == 5 {
+            format!(
+                " Steps  Arrows select  Enter expand  x excerpt  {} selected",
+                c.excerpts.len()
+            )
+        } else if suggestions.is_empty() {
             format!(
                 " Chat {}  Tab controls  Shift+Enter newline  Over clashes {}",
                 s.tab + 1,
@@ -215,8 +345,45 @@ pub fn draw(f: &mut Frame, a: Rect, s: &Shell) {
         },
         s.theme.muted(),
     );
+    // Walk backwards only as far as the visible window. PageUp freezes a
+    // snapshot of the in-flight text as well as the transcript boundary.
+    let (end, progress) = c
+        .anchor
+        .as_ref()
+        .map_or((c.log.len(), &c.progress), |(n, t)| (*n, t));
     let mut output = vec![];
-    for (i, entry) in c.log.iter().enumerate() {
+    let h = y as usize - 1;
+    let limit = h.saturating_add(c.scroll);
+    if !progress.is_empty() {
+        output.extend(
+            rows(progress, w)
+                .into_iter()
+                .rev()
+                .take(limit)
+                .map(|l| (l, s.theme.warn())),
+        );
+    }
+    let end = if c.focus == 5 {
+        end.min(c.selected + 1)
+    } else {
+        end
+    };
+    for (i, entry) in c.log[..end].iter().enumerate().rev() {
+        if output.len() >= limit {
+            break;
+        }
+        if entry.open {
+            output.extend(
+                rows(&entry.detail, w)
+                    .into_iter()
+                    .rev()
+                    .take(limit - output.len())
+                    .map(|l| (l, s.theme.muted())),
+            );
+        }
+        if output.len() >= limit {
+            break;
+        }
         let tag = if entry.detail.is_empty() {
             "   "
         } else if entry.open {
@@ -235,7 +402,9 @@ pub fn draw(f: &mut Frame, a: Rect, s: &Shell) {
         }
         let text = format!(
             "{}{} {}",
-            if c.focus == 5 && i == c.selected {
+            if c.excerpts.contains(&i) {
+                "*"
+            } else if c.focus == 5 && i == c.selected {
                 ">"
             } else {
                 " "
@@ -243,25 +412,16 @@ pub fn draw(f: &mut Frame, a: Rect, s: &Shell) {
             tag,
             entry.text
         );
-        output.extend(rows(&text, w).into_iter().map(|l| (l, style)));
-        if entry.open {
-            output.extend(
-                rows(&entry.detail, w)
-                    .into_iter()
-                    .map(|l| (l, s.theme.muted())),
-            )
-        }
-    }
-    if !c.progress.is_empty() {
         output.extend(
-            rows(&c.progress, w)
+            rows(&text, w)
                 .into_iter()
-                .map(|l| (l, s.theme.warn())),
-        )
+                .rev()
+                .take(limit - output.len())
+                .map(|l| (l, style)),
+        );
     }
-    let h = y as usize - 1;
-    let skip = output.len().saturating_sub(h + c.scroll);
-    for (i, (l, style)) in output.into_iter().skip(skip).take(h).enumerate() {
+    let shown = h.min(output.len());
+    for (i, (l, style)) in output.into_iter().rev().take(shown).enumerate() {
         line(f, a, i as u16, format!(" {l}"), style)
     }
 }

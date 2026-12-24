@@ -7,16 +7,39 @@ use ratatui::{
 };
 use unicode_width::UnicodeWidthStr;
 
-fn bar(label: &str, value: Option<f64>) -> String {
-    let Some(v) = value else {
-        return format!("{label} --");
+fn bars(left: [Option<f64>; 3]) -> Vec<String> {
+    ["5h", "Weekly", "Overall"]
+        .into_iter()
+        .zip(left)
+        .filter_map(|(label, value)| {
+            let v = value?;
+            let n = (v / 10.).floor() as usize;
+            Some(format!(
+                "{label} [{}{}] {v}% LEFT",
+                "#".repeat(n),
+                ".".repeat(10 - n)
+            ))
+        })
+        .collect()
+}
+fn age_label(age: u64) -> String {
+    let (value, unit) = match age {
+        0..60 => (age, "s"),
+        60..3600 => (age / 60, "m"),
+        3600..86400 => (age / 3600, "h"),
+        _ => (age / 86400, "d"),
     };
-    let n = (v / 10.).floor() as usize;
-    format!(
-        "{label} [{}{}] {v}% LEFT",
-        "#".repeat(n),
-        ".".repeat(10 - n)
-    )
+    format!("{value}{unit} ago")
+}
+fn host(l: &Lane, names: &std::collections::HashMap<String, String>) -> String {
+    if !l.device {
+        return l.host.clone();
+    }
+    names
+        .get(&l.host)
+        .filter(|name| !name.trim().is_empty() && !name.contains(&l.host))
+        .cloned()
+        .unwrap_or_else(|| format!("device {}...", l.host.chars().take(4).collect::<String>()))
 }
 fn rows(s: &Shell, compact: bool) -> Vec<Line<'static>> {
     let mut lines = vec![];
@@ -57,7 +80,7 @@ fn card(s: &Shell, i: usize, l: &Lane, narrow: bool) -> Vec<Line<'static>> {
             if selected { "> " } else { "" },
             l.name,
             l.provider,
-            l.host
+            host(l, &s.device_names)
         ),
         if selected || narrow {
             s.theme.accent()
@@ -87,16 +110,13 @@ fn card(s: &Shell, i: usize, l: &Lane, narrow: bool) -> Vec<Line<'static>> {
     if l.disabled || !l.reason.is_empty() {
         lines.push(Line::raw(format!("Reason  {}", l.reason)))
     }
-    let mut bars = vec![bar("5h", l.left[0]), bar("Weekly", l.left[1])];
-    if l.left[2].is_some() {
-        bars.push(bar("Overall", l.left[2]))
-    }
+    let bars = bars(l.left);
     if narrow {
         lines.extend(bars.into_iter().map(Line::raw))
-    } else {
+    } else if !bars.is_empty() {
         lines.push(Line::raw(bars.join("  ")))
     }
-    let age = l.age.map_or("--".into(), |a| format!("{a}s ago"));
+    let age = l.age.map_or("unavailable".into(), age_label);
     lines.push(Line::styled(
         format!("Sample {age}  ·  >{}% LEFT", 100. - l.cap)
             .replace('·', if s.theme.ascii() { "/" } else { "·" }),
@@ -165,14 +185,22 @@ pub fn draw(f: &mut Frame, a: Rect, s: &mut Shell) {
         .side
         .min(p.line_count(area.width).saturating_sub(height as usize));
     f.render_widget(p.scroll((s.side as u16, 0)), area);
-    line(f, a, height + 1, " TODAY", s.theme.accent());
+    let mut title = String::from(" TODAY");
+    if s.calendar.window.truncated {
+        title += "  truncated"
+    }
+    if s.calendar.window.connected_partial {
+        title += "  partial"
+    }
+    line(f, a, height + 1, title, s.theme.accent());
+    let now = chrono::Local::now();
     let mut y = height + 2;
     for e in s
         .calendar
         .window
         .events
         .iter()
-        .filter(|e| e.start.date_naive() == s.calendar.first && e.end > chrono::Local::now())
+        .filter(|e| e.start.date_naive() <= now.date_naive() && e.end > now)
         .take(3)
     {
         line(
@@ -191,6 +219,9 @@ pub fn draw(f: &mut Frame, a: Rect, s: &mut Shell) {
             y,
             match s.calendar.page {
                 super::Page::Loading => " Loading...",
+                super::Page::Failed(scholar_core::Error::Disconnected) => {
+                    " No key. Open Calendar to connect."
+                }
                 super::Page::Failed(_) => " Open Calendar to retry",
                 _ => " No upcoming events",
             },
@@ -316,5 +347,36 @@ pub fn input(f: &mut Frame, a: Rect, y: u16, text: &str, s: &Shell) {
     line(f, a, y, format!(" > {tail}_"), s.theme.accent());
     if s.pane == Pane::Main || s.dialog != Dialog::None {
         f.set_cursor_position((a.x + 3 + tail.width() as u16, a.y + y))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn show_only_known_windows_and_human_ages() {
+        let rows = bars([None, Some(72.), None]);
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].starts_with("Weekly"));
+        assert!(bars([None, None, Some(25.)])[0].starts_with("Overall"));
+        assert_eq!(bars([Some(52.), Some(10.), None]).len(), 2);
+        assert_eq!(
+            [25, 259, 7203, 174530].map(age_label),
+            ["25s ago", "4m ago", "2h ago", "2d ago"]
+        );
+    }
+    #[test]
+    fn device_hosts_use_names_or_short_ids() {
+        let mut lane = super::super::demo_lanes::sample().lanes.remove(0);
+        lane.device = true;
+        lane.host = uuid::Uuid::new_v4().to_string();
+        assert_eq!(
+            host(&lane, &Default::default()),
+            format!("device {}...", &lane.host[..4])
+        );
+        assert_eq!(
+            host(&lane, &[(lane.host.clone(), "Studio".into())].into()),
+            "Studio"
+        );
     }
 }

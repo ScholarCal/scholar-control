@@ -337,3 +337,198 @@ fn chat_and_card_snapshots() {
         }
     }
 }
+
+#[test]
+fn shortcuts_from_every_pane_keep_drafts_and_show_in_help() {
+    for pane in [Pane::Main, Pane::Nav, Pane::Side] {
+        let mut s = sample(Mode::Plain);
+        let ctrl = |s: &mut Shell, key| {
+            s.pane = pane;
+            s.key(KeyEvent::new(Char(key), KeyModifiers::CONTROL), true, false);
+        };
+        keys(&mut s, &[Char('?'), Char('1')]);
+        assert_eq!(s.drafts[0], "?1");
+        for (key, view) in [
+            ('o', View::Calendar),
+            ('l', View::Lanes),
+            ('e', View::Inbox),
+            ('g', View::Settings),
+        ] {
+            ctrl(&mut s, key);
+            assert_eq!(s.view, view);
+        }
+        ctrl(&mut s, 't');
+        assert!(s.theme.day);
+        ctrl(&mut s, 'k');
+        assert_eq!(s.dialog, Dialog::Search);
+        keys(&mut s, &[Char('?'), Char('2')]);
+        assert_eq!(s.input, "?2");
+        keys(&mut s, &[Esc]);
+        for n in 1..9 {
+            ctrl(&mut s, 'n');
+            assert_eq!(s.tab, n);
+        }
+        for n in 1..=9 {
+            ctrl(&mut s, 'p');
+            assert_eq!(s.dialog, Dialog::Jump);
+            keys(&mut s, &[Char(char::from_digit(n, 10).unwrap())]);
+            assert_eq!(s.tab, n as usize - 1);
+            assert_eq!(s.view, View::Home);
+        }
+        keys(&mut s, &[F(2), Char('1'), F(3), Char('?')]);
+        assert_eq!(s.tab, 0);
+        assert_eq!(s.dialog, Dialog::Help);
+        let help = render(&mut s, 80, 24);
+        for hint in [
+            "Ctrl+N", "Ctrl+K", "Ctrl+O", "Ctrl+L", "Ctrl+E", "Ctrl+G", "Ctrl+T", "Ctrl+P", "F1",
+            "F2", "F3", "F5", "F6",
+        ] {
+            assert!(help.contains(hint), "{hint} missing");
+        }
+        keys(&mut s, &[Esc]);
+        assert_eq!(s.pane, Pane::Side);
+        keys(&mut s, &[Esc, F(1), F(1)]);
+        assert_eq!(s.dialog, Dialog::None);
+        assert_eq!(s.drafts[0], "?1");
+        s.key(KeyEvent::new(F(6), KeyModifiers::NONE), true, false);
+        assert_eq!(s.pane, Pane::Side);
+    }
+}
+
+#[test]
+fn sidebar_keeps_every_key_right_aligned_even_with_long_drafts() {
+    let mut s = sample(Mode::Plain);
+    for _ in 1..9 {
+        s.key(KeyEvent::new(Char('n'), KeyModifiers::CONTROL), true, false);
+    }
+    s.drafts[0] = "long draft ".repeat(20);
+    s.chats[0].unread = 2;
+    let screen = render(&mut s, 160, 45);
+    let has = |label: &str, hint: &str| {
+        assert!(
+            screen.lines().any(|row| {
+                let left = row.chars().take(27).collect::<String>();
+                left.contains(label) && left.ends_with(hint)
+            }),
+            "Missing {label} with {hint}"
+        );
+    };
+    for (label, hint) in [
+        ("New chat", "Ctrl+N"),
+        ("Search", "Ctrl+K"),
+        ("Calendar", "Ctrl+O"),
+        ("Lanes", "Ctrl+L"),
+        ("Jobs / Inbox", "Ctrl+E"),
+        ("Settings", "Ctrl+G"),
+        ("Theme", "Ctrl+T"),
+    ] {
+        has(label, hint);
+    }
+    for i in 1..=9 {
+        has(&format!("Chat {i}"), &format!("Ctrl+P {i}"));
+    }
+    keys(&mut s, &[F(2)]);
+    assert!(render(&mut s, 80, 24).contains("Ctrl+O"));
+}
+
+#[test]
+fn coordinator_actions_prompts_and_selected_excerpts_are_explicit() {
+    use workers::*;
+    let mut s = sample(Mode::Plain);
+    let (tx, rx) = mpsc::sync_channel(2);
+    s.send = Some(tx);
+    s.paste("find a break");
+    keys(&mut s, &[Enter]);
+    let Work::Chat(t) = rx.try_recv().unwrap() else {
+        panic!()
+    };
+    assert!(matches!(t.op, Op::Coordinator(_)));
+    let (answer, received) = mpsc::sync_channel(1);
+    s.update((
+        0,
+        t.id,
+        Ok(Outcome::Question(coordinator::Prompt {
+            approval: true,
+            label: "Review".into(),
+            answer,
+        })),
+    ));
+    keys(&mut s, &[Char('y')]);
+    assert!(received.try_recv().is_err());
+    keys(&mut s, &[Char('n')]);
+    assert_eq!(received.try_recv().unwrap(), "deny");
+    s.update((
+        0,
+        t.id,
+        Ok(Outcome::Coordinated(
+            r#"{"scholar_action":"/free 90m"}"#.into(),
+        )),
+    ));
+    assert!(rx.try_recv().is_err());
+    keys(&mut s, &[F(4)]);
+    assert_eq!(s.drafts[0], "/free 90m");
+    assert!(rx.try_recv().is_err());
+    s.drafts[0].clear();
+    s.contacts.push("codex-1".into());
+    s.paste("@codex-1 inspect");
+    keys(&mut s, &[Enter]);
+    assert!(s.message.contains("@contact:"));
+    s.drafts[0].clear();
+    keys(&mut s, &[BackTab, Up, Char('x'), Esc]);
+    s.paste("@lane:codex-1 inspect");
+    keys(&mut s, &[Enter]);
+    let Some(Op::Lane(b)) = &s.chats[0].review else {
+        panic!()
+    };
+    assert!(b.prompt.contains("find a break"));
+    assert!(!b.prompt.contains("90m"));
+    assert!(rx.try_recv().is_err());
+}
+
+#[test]
+fn stalled_and_streaming_frames_keep_a_long_chat_responsive() {
+    use std::time::Instant;
+    use workers::*;
+    let samples = if cfg!(debug_assertions) { 10 } else { 1000 };
+    for (w, h) in [(80, 24), (160, 45)] {
+        for streaming in [false, true] {
+            let mut s = sample(Mode::Plain);
+            let (tx, rx) = mpsc::sync_channel(2);
+            s.send = Some(tx);
+            for n in 0..10_000 {
+                s.chats[0].push(format!("Earlier response {n}"), String::new());
+            }
+            s.paste("/week");
+            keys(&mut s, &[Enter]);
+            // Withhold the final worker response throughout the input series.
+            let Work::Chat(t) = rx.try_recv().unwrap() else {
+                panic!()
+            };
+            let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
+            let mut times = Vec::new();
+            for i in 0..samples {
+                let start = Instant::now();
+                if streaming {
+                    s.update((0, t.id, Ok(Outcome::Progress(format!("progress {i}")))));
+                }
+                keys(&mut s, &[if i % 2 == 0 { Char('x') } else { Backspace }]);
+                terminal.draw(|frame| layout::draw(frame, &mut s)).unwrap();
+                times.push(start.elapsed().as_micros());
+                assert_eq!(s.drafts[0].len(), 1 - i % 2);
+            }
+            times.sort_unstable();
+            eprintln!(
+                "{w}x{h} streaming={streaming} us p50={} p95={} worst={}",
+                times[samples / 2 - 1],
+                times[samples * 95 / 100 - 1],
+                times[samples - 1]
+            );
+            keys(&mut s, &[PageUp]);
+            let before = render(&mut s, w, h);
+            s.update((0, t.id, Ok(Outcome::Progress("new tail".repeat(100)))));
+            assert_eq!(render(&mut s, w, h), before);
+            keys(&mut s, &[End, Esc]);
+            assert!(t.cancel.load(Ordering::Acquire));
+        }
+    }
+}
