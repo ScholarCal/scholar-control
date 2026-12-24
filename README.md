@@ -140,3 +140,5 @@ Choose **1** to connect and paste your key, or set `SCHOLARCAL_API_KEY` / a `.en
 | Book an event | `POST /api/public/v1/events` |
 
 Design: one session object holds the key (Singleton). A calendar interface has a live and a demonstration version (Adapter). Bookings announce themselves to a terminal message and a log (Observer). Each menu choice is its own class (Command). The class diagram is in [docs](docs/ScholarCalControl_UML.svg).
+
+Design spec for the full-screen workspace: [docs/tui.md](docs/tui.md).
