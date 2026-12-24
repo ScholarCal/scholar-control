@@ -1,0 +1,2 @@
+# Snapshot fixtures are compared byte-for-byte; keep LF on every OS.
+crates/scholar/src/screen/snapshots/** text eol=lf
