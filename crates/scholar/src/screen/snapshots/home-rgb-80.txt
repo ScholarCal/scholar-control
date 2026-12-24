@@ -1,0 +1,35 @@
+╭> Home [demo]  F2 Menu   Ctrl+K Search   F3 Lanes / Today ────────────────────╮
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                  ScholarCal                                  │
+│                   ▄              What would you like to plan?                │
+│                 ▄██▀                                                         │
+│                 █ ▀█▀            [ Check lanes ]   Enter                     │
+│                    ▀▀            Calendar and commands   Ctrl+K              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│   Local draft  /  Chat 1  /  Read only                                       │
+│ > _                                                                          │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│ F2 Menu    Ctrl+K Search    F3 Lanes    Ctrl+C Quit                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+20,6 ▄ Rgb(11, 18, 31) Rgb(11, 18, 32)
+18,7 ▄ Rgb(10, 18, 31) Rgb(11, 18, 32)
+19,7 █ Rgb(11, 18, 32) Rgb(11, 18, 32)
+20,7 █ Rgb(11, 18, 32) Rgb(11, 18, 32)
+21,7 ▀ Rgb(11, 18, 31) Rgb(11, 18, 32)
+18,8 █ Rgb(11, 18, 32) Rgb(11, 18, 32)
+20,8 ▀ Rgb(11, 19, 31) Rgb(11, 18, 32)
+21,8 █ Rgb(11, 18, 32) Rgb(11, 18, 32)
+22,8 ▀ Rgb(11, 19, 31) Rgb(11, 18, 32)
+21,9 ▀ Rgb(11, 18, 31) Rgb(11, 18, 32)
+22,9 ▀ Rgb(11, 18, 31) Rgb(11, 18, 32)

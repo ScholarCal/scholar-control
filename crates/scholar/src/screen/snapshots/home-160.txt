@@ -1,0 +1,45 @@
++ F2 Menu -----------------++> Home [demo]  F2 Menu   Ctrl+K Search   F3 Lanes / Today ------------------------------++ F3 Lanes / Today ----------------------+
+|                          ||                                                                                        ||                                        |
+|  .---.                   ||                                                                                        || codex-1  /  Codex  /  studio           |
+|  (o o)  ScholarCal       ||                                                                                        || READY  1/2 running  0 waiting          |
+|  '--/                    ||                                                                                        || 5h [#######...] 70% LEFT               |
+|                          ||                                                                                        || Weekly [####......] 40% LEFT           |
+|                          ||                                                                                        || Sample 4s ago  /  >10% LEFT            |
+|   New chat     Ctrl+N    ||                                                                                        ||                                        |
+|   Search       Ctrl+K    ||                                                                                        || claude-2  /  Claude  /  desk           |
+|   Calendar               ||                                                                                        || DISABLED  0/1 running  1 waiting       |
+|   Lanes                  ||                                                                                        || Reason  Reserved for review            |
+|   Jobs / Inbox           ||                                                                                        || 5h --                                  |
+|   Chat 1                 ||                                                                                        || Weekly --                              |
+|                          ||                              .------.                                                  || Overall [#####.....] 55% LEFT          |
+|                          ||                             / .----. \                                                 || Sample 4s ago  /  >10% LEFT            |
+|                          ||                            | ( o  o ) | /                                              ||                                        |
+|                          ||                             \ '----' _/                                                || gemini-a  /  Gemini  /  hub            |
+|                          ||                            --'------'                                                  || CAPPED  0/1 running  0 waiting         |
+|                          ||                                                                                        || 5h --                                  |
+|                          ||                                                                                        || Weekly [#.........] 10% LEFT           |
+|                          ||                                                                                        || Sample 4s ago  /  >10% LEFT            |
+|                          ||                                                                                        ||                                        |
+|                          ||                                                                                        || 1 auto waiting  /  Enter All lanes     |
+|                          ||                                                                                        ||                                        |
+|                          ||                                                                                        ||                                        |
+|                          ||                                                                                        ||                                        |
+|                          ||                            ScholarCal                                                  ||                                        |
+|                          ||                            What would you like to plan?                                ||                                        |
+|                          ||                                                                                        ||                                        |
+|                          ||                            [ Check lanes ]   Enter                                     ||                                        |
+|                          ||                            Calendar and commands   Ctrl+K                              ||                                        |
+|                          ||                                                                                        ||                                        |
+|                          ||                                                                                        ||                                        |
+|                          ||                                                                                        ||                                        |
+|                          ||                                                                                        ||                                        |
+|                          ||                                                                                        ||                                        |
+|                          ||                                                                                        ||                                        |
+|                          ||   Local draft  /  Chat 1  /  Read only                                                 ||                                        |
+|                          || > _                                                                                    ||                                        |
+|                          ||                                                                                        || TODAY                                  |
+|                          ||                                                                                        || Loading...                             |
+|   Theme   Midnight       ||                                                                                        ||                                        |
+|   Settings  Read only    ||                                                                                        ||                                        |
+|                          || F2 Menu    Ctrl+K Search    F3 Lanes    Ctrl+C Quit                                    ||                                        |
++--------------------------++----------------------------------------------------------------------------------------++----------------------------------------+

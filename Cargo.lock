@@ -1879,7 +1879,10 @@ dependencies = [
  "ratatui",
  "rpassword",
  "scholar-core",
+ "serde",
  "serde_json",
+ "tempfile",
+ "unicode-width 0.2.0",
  "uuid",
 ]
 
