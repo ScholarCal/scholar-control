@@ -34,17 +34,56 @@ pub enum Request {
 }
 
 const CLI: &str = "scholar-coordination";
-const FAILED: &str = "Coordination command failed. Check installation, access or runner lock.";
+const FAILED: &str = "Runner not reachable. Check installation, access or runner lock.";
 const DAMAGED: &str = "Unreadable or incomplete state. Inspect the hub before retrying.";
-struct Client {
+pub(crate) struct Client {
     cwd: PathBuf,
+    scripts: Option<PathBuf>,
     #[cfg(test)]
     path: Option<PathBuf>,
 }
 impl Client {
-    fn here() -> Check<Self> {
+    pub(crate) fn here() -> Check<Self> {
+        let hub = std::env::var_os("SCHOLAR_HUB_PATH").map(PathBuf::from);
+        let scripts = std::env::var_os("SCHOLAR_RUNNER_DIR").map(PathBuf::from);
+        let home =
+            std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
+        Self::configured(hub, scripts, home)
+    }
+    fn configured(
+        hub: Option<PathBuf>,
+        scripts: Option<PathBuf>,
+        home: Option<PathBuf>,
+    ) -> Check<Self> {
+        let conventional = home.map(|p| p.join("HermesWork"));
+        let default_hub = conventional
+            .as_ref()
+            .map(|p| p.join("ops/sc-hub-scholarcal"));
+        let cwd = hub
+            .or_else(|| default_hub.clone().filter(|p| p.is_dir()))
+            .map_or_else(|| std::env::current_dir().map_err(|_| DAMAGED), Ok)?;
+        let scripts = scripts.or_else(|| {
+            if default_hub.as_ref() == Some(&cwd) {
+                conventional
+                    .map(|p| p.join("lane-coordinator/skills/scholar-coordination/scripts"))
+                    .filter(|p| p.join("runner.ts").is_file())
+            } else {
+                None
+            }
+        });
+        if !cwd.is_absolute()
+            || !cwd.is_dir()
+            || scripts.as_ref().is_some_and(|p| {
+                !p.is_absolute()
+                    || !p.join("runner.ts").is_file()
+                    || !p.join("state_dir.ts").is_file()
+            })
+        {
+            return Err("Runner not reachable. Check SCHOLAR_HUB_PATH and SCHOLAR_RUNNER_DIR.");
+        }
         Ok(Self {
-            cwd: std::env::current_dir().map_err(|_| DAMAGED)?,
+            cwd,
+            scripts,
             #[cfg(test)]
             path: None,
         })
@@ -53,7 +92,7 @@ impl Client {
         // Use npm's Node entry points directly. Windows .cmd shims would
         // pass operator-supplied reasons through a command interpreter.
         #[cfg(windows)]
-        let mut cmd = if matches!(program, CLI | "npm") {
+        let mut cmd = if matches!(program, CLI | "npm") && self.scripts.is_none() {
             let path = std::env::var_os("PATH").ok_or(FAILED)?;
             let entry = if program == CLI {
                 "node_modules/scholar-coordination/dist/scripts/cli.js"
@@ -75,14 +114,22 @@ impl Client {
         };
         #[cfg(not(windows))]
         let mut cmd = Command::new(program);
+        if let Some(dir) = &self.scripts
+            && program == CLI
+        {
+            cmd = self.source_command(dir, args)?;
+        } else {
+            cmd.args(args);
+        }
         #[cfg(test)]
         if let Some(path) = &self.path {
             cmd.env("PATH", path);
         }
         let mut child = match cmd
             .current_dir(&self.cwd)
-            .args(args)
             .env_remove("SCHOLARCAL_API_KEY")
+            .env_remove("API_SERVER_KEY")
+            .env_remove("LANE_REPO")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -118,10 +165,31 @@ impl Client {
             thread::sleep(Duration::from_millis(10));
         }
     }
-    fn cli(&self, args: &[&str]) -> Check<String> {
+    fn source_command(&self, dir: &std::path::Path, args: &[&str]) -> Check<Command> {
+        let mut cmd = Command::new("node");
+        match args {
+            ["state-dir"] => {
+                cmd.arg(dir.join("state_dir.ts")).arg(&self.cwd);
+            }
+            [
+                "runner",
+                operation @ ("status" | "lane" | "enqueue"),
+                rest @ ..,
+            ] => {
+                cmd.arg(dir.join("runner.ts"))
+                    .arg("--repo")
+                    .arg(&self.cwd)
+                    .arg(operation)
+                    .args(rest);
+            }
+            _ => return Err(FAILED),
+        }
+        Ok(cmd)
+    }
+    pub(crate) fn cli(&self, args: &[&str]) -> Check<String> {
         self.call(CLI, args)?.ok_or(FAILED)
     }
-    fn probe(&self) -> Check<Hub> {
+    pub(crate) fn probe(&self) -> Check<Hub> {
         let node = "Not set up. Install Node.js 22.18 or newer on this hub.";
         let version = self.call("node", &["--version"])?.ok_or(node)?;
         let mut parts = version
@@ -132,7 +200,7 @@ impl Client {
             return Err(node);
         }
         let missing = |step| Ok(Hub::Missing(step, clean(&self.cwd.to_string_lossy())));
-        if self.call(CLI, &["--version"])?.is_none() {
+        if self.scripts.is_none() && self.call(CLI, &["--version"])?.is_none() {
             self.call("npm", &["--version"])?
                 .ok_or("Not set up. npm is required for installation.")?;
             return missing(Step::Install);
@@ -151,6 +219,9 @@ impl Client {
                 && fs::read_dir(&root).map_err(|_| DAMAGED)?.next().is_some()
             {
                 return Err(DAMAGED);
+            }
+            if self.scripts.is_some() {
+                return Err("Runner not reachable. Initialize the configured hub first.");
             }
             return missing(Step::Init);
         }
@@ -280,6 +351,7 @@ mod tests {
         let dir = temp.path().canonicalize().unwrap();
         let client = Client {
             cwd: dir.clone(),
+            scripts: None,
             path: Some(dir.clone()),
         };
         let script = |name: &str, body: &str| {
@@ -308,6 +380,7 @@ case "$*" in
  init) /bin/mkdir state; echo '{"lanes":{"x":{"provider":"Codex","host":"desk","usage_cap":90,"max_in_flight":1,"transport":"ssh"}}}' > state/routing.json ;;
  "runner status --json") exit 1 ;;
  "runner status") echo ok ;;
+ "runner enqueue --from-jobs "*) test "$#" = 4; echo "$4" > payload_path; /bin/cp "$4" payload; /usr/bin/printf '{"jobs":%s}' "$(/bin/cat payload)" > state/queue_state.json ;;
  "runner lane disable x pause now") test "$#" = 5; test "$5" = "pause now" ;;
  "runner lane enable x") test "$#" = 4 ;;
  *) exit 1 ;;
@@ -322,6 +395,41 @@ esac"#,
             panic!()
         };
         assert!(client.run(Request::Setup(Step::Init)).is_err());
+        let queue = dir.join("state/queue_state.json");
+        let sample = |used: u32| {
+            fs::write(&queue,serde_json::json!({"jobs":[],"limits":{"x":{"at":chrono::Utc::now().timestamp(),"usedPercent":used}}}).to_string()).unwrap()
+        };
+        sample(30);
+        let Hub::Ready(ready) = client.probe().unwrap() else {
+            panic!()
+        };
+        let brief = crate::screen::handoff::Brief::new("x", "Review sync", &ready, true).unwrap();
+        sample(90);
+        assert!(crate::runner::Follow::start(&client, &brief).is_err());
+        assert!(!dir.join("payload").exists());
+        sample(30);
+        crate::runner::Follow::start(&client, &brief).unwrap();
+        assert!(
+            !std::path::Path::new(fs::read_to_string(dir.join("payload_path")).unwrap().trim())
+                .exists()
+        );
+        let mut payload: serde_json::Value =
+            serde_json::from_slice(&fs::read(dir.join("payload")).unwrap()).unwrap();
+        assert_eq!(payload[0]["prompt"], "Review sync");
+        payload[0]["status"] = "done".into();
+        payload[0]["replies"] = serde_json::json!([{"status":"done","reply":"Finished"}]);
+        fs::write(&queue, serde_json::json!({"jobs":payload}).to_string()).unwrap();
+        let mut follow = crate::runner::Follow::start(&client, &brief).unwrap();
+        let (text, done) = follow.read(&brief).unwrap();
+        assert!(done && text.contains("Finished"));
+        assert_eq!(
+            fs::read_to_string(dir.join("calls"))
+                .unwrap()
+                .matches("runner enqueue")
+                .count(),
+            1
+        );
+        sample(30);
         let mut lane = board.lanes.remove(0);
         client
             .run(Request::Toggle(Box::new(lane.clone()), "pause now".into()))
@@ -343,5 +451,41 @@ esac"#,
         assert!(!calls.contains("private reason") && !calls.contains("runner run"));
         fs::write(&path, "{").unwrap();
         assert!(client.probe().is_err());
+    }
+}
+
+#[cfg(test)]
+mod source_tests {
+    use super::*;
+    #[test]
+    fn configured_source_hub_uses_project_for_each_command() {
+        let home = tempfile::tempdir().unwrap();
+        let work = home.path().join("HermesWork");
+        let repo = work.join("ops/sc-hub-scholarcal");
+        let dir = work.join("lane-coordinator/skills/scholar-coordination/scripts");
+        fs::create_dir_all(&repo).unwrap();
+        fs::create_dir_all(&dir).unwrap();
+        for file in ["runner.ts", "state_dir.ts"] {
+            fs::write(dir.join(file), "").unwrap();
+        }
+        let c = Client::configured(None, None, Some(home.path().into())).unwrap();
+        assert_eq!(c.scripts, Some(dir.clone()));
+        let cmd = c
+            .source_command(&dir, &["runner", "status", "--json"])
+            .unwrap();
+        assert_eq!(
+            cmd.get_args().collect::<Vec<_>>(),
+            [
+                dir.join("runner.ts").as_os_str(),
+                "--repo".as_ref(),
+                repo.as_os_str(),
+                "status".as_ref(),
+                "--json".as_ref()
+            ]
+        );
+        let cmd = c.source_command(&dir, &["state-dir"]).unwrap();
+        assert_eq!(cmd.get_args().last(), Some(repo.as_os_str()));
+        assert!(c.source_command(&dir, &["runner", "run"]).is_err());
+        assert!(Client::configured(Some("relative".into()), None, None).is_err());
     }
 }

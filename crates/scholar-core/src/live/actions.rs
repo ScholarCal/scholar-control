@@ -2,6 +2,7 @@ use super::*;
 use serde_json::json;
 
 /// One user intent. Keep this object for any explicit replay.
+#[derive(Clone)]
 pub struct Action {
     text: String,
     id: Uuid,
@@ -97,6 +98,9 @@ fn failure(status: u16, value: &Value) -> Error {
 
 impl LiveCalendar {
     fn post_action(&self, path: &str, body: Option<Value>) -> Result<Value> {
+        self.post_receipt(path, body, false)
+    }
+    fn post_receipt(&self, path: &str, body: Option<Value>, review: bool) -> Result<Value> {
         let mut request = self.client.post(format!("{}/{path}", self.base));
         if let Some(body) = body {
             request = request.json(&body);
@@ -107,7 +111,22 @@ impl LiveCalendar {
             return Err(Error::WriteDenied);
         }
         if !matches!(status, 200 | 201 | 207) {
-            let error = failure(status, &self.decode(response).unwrap_or_default());
+            let value = self.decode(response).unwrap_or_default();
+            let error = failure(status, &value);
+            if status == 409
+                && value["stage"] == "conflict"
+                && value["code"] != "COMMAND_IN_PROGRESS"
+                && value["error"] != "COMMAND_IN_PROGRESS"
+            {
+                if review {
+                    return Ok(value);
+                }
+                if let Ok(rows) = serde_json::from_value::<Conflict>(value)
+                    && !rows.conflicts.is_empty()
+                {
+                    return Err(Error::Conflict(rows.conflicts));
+                }
+            }
             if matches!(error, Error::MissingScope(_)) {
                 self.session.deny_writes();
             }
@@ -144,14 +163,36 @@ impl LiveCalendar {
 
     /// May commit immediately. Call only after obtaining authorization.
     pub fn ask(&self, action: &Action) -> Result<Assistant> {
-        let value = self.post_action(
+        self.ask_detailed(action).map_err(|e| match e {
+            Error::Conflict(_) => Error::Action("Scheduling conflict. Check your calendar."),
+            other => other,
+        })
+    }
+    fn schedule_receipt(&self, action: &Action, review: bool) -> Result<Value> {
+        let value = self.post_receipt(
             "assistant/schedule",
             Some(json!({"message":action.text,"idempotency_key":action.id})),
+            review,
         )?;
-        if value["success"] == false {
+        if value["success"] == false && !(review && value["stage"] == "conflict") {
             return Err(Error::BadResponse);
         }
-        serde_json::from_value(value).map_err(|_| Error::BadResponse)
+        Ok(value)
+    }
+    pub fn ask_detailed(&self, action: &Action) -> Result<Assistant> {
+        serde_json::from_value(self.schedule_receipt(action, false)?)
+            .map_err(|_| Error::BadResponse)
+    }
+
+    /// Keep the assistant receipt even if an optional time-zone lookup fails.
+    /// Any new direct request still requires separate review and confirmation.
+    pub fn review_schedule(&self, action: &Action) -> Result<ScheduleReview> {
+        ScheduleReview::parse(self.schedule_receipt(action, true)?, || {
+            let context: Value = self
+                .send(self.client.get(format!("{}/context", self.base)), false)
+                .ok()?;
+            context["data"]["timezone"].as_str()?.parse().ok()
+        })
     }
 
     pub fn undo(&self, id: Uuid) -> Result<Undo> {
@@ -167,7 +208,146 @@ impl LiveCalendar {
     }
 }
 
+/// TUI-only receipt. The one-line command still serializes Assistant unchanged.
+pub struct ScheduleReview {
+    pub assistant: Assistant,
+    pub draft: Option<EventRequest>,
+    pub conflicts: Vec<Event>,
+}
+
+impl ScheduleReview {
+    fn parse(body: Value, zone: impl FnOnce() -> Option<chrono_tz::Tz>) -> Result<Self> {
+        let draft = personal_draft(&body, zone);
+        let conflicts = body["conflicts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|item| {
+                let mut item = item.clone();
+                if let Some(row) = item.as_object_mut() {
+                    row.entry("id").or_insert_with(|| json!(""));
+                }
+                serde_json::from_value(item).ok()
+            })
+            .collect();
+        let assistant = serde_json::from_value(body).map_err(|_| Error::BadResponse)?;
+        Ok(Self {
+            assistant,
+            draft,
+            conflicts,
+        })
+    }
+}
+
+// Restrict conversion to a single, explicitly uncommitted personal create.
+// In particular a workflow, recurrence or meeting invitation cannot be turned
+// into a single direct /events write.
+fn personal_draft(
+    body: &Value,
+    zone: impl FnOnce() -> Option<chrono_tz::Tz>,
+) -> Option<EventRequest> {
+    use chrono::{TimeZone, Timelike};
+    let intent = &body["intent"];
+    let event = &intent["event"];
+    if !matches!(
+        body["stage"].as_str(),
+        Some("proposed" | "proposal" | "conflict")
+    ) || !matches!(
+        body["status"].as_str(),
+        None | Some("proposed" | "conflict")
+    ) || !body["event_id"].is_null()
+        || !body["eventId"].is_null()
+        || !body["workflow_id"].is_null()
+        || body["requiresConfirmation"] == false
+        || body["committed"] == true
+        || intent["action"] != "create"
+        || ["id", "shared_calendar_id", "calendar_id", "recurrence_rule"]
+            .iter()
+            .any(|k| !event[*k].is_null())
+        || [
+            "participants",
+            "attendees",
+            "target_providers",
+            "target_calendar_ids",
+        ]
+        .iter()
+        .any(|k| !event[*k].is_null() && !event[*k].as_array().is_some_and(Vec::is_empty))
+        || ["addZoom", "addMeet", "addTeams"]
+            .iter()
+            .any(|k| intent[*k] == true)
+        || event["all_day"] == true
+    {
+        return None;
+    }
+    let title = event["title"].as_str()?;
+    let location = event["location"].as_str().map(str::to_owned);
+    let normalized = &body["normalized"];
+    let (start, end): (Moment, Moment) = if !normalized.is_null() {
+        (
+            normalized["start_time_iso"].as_str()?.parse().ok()?,
+            normalized["end_time_iso"].as_str()?.parse().ok()?,
+        )
+    } else {
+        let from = event["start_time"].as_str()?;
+        let to = event["end_time"].as_str()?;
+        if let (Ok(a), Ok(b)) = (from.parse::<Moment>(), to.parse::<Moment>()) {
+            (a, b)
+        } else {
+            let date = event["date"].as_str()?;
+            let tz = zone()?;
+            let local = |date: &str, time: &str| {
+                let wall = chrono::NaiveDateTime::parse_from_str(
+                    &format!("{date} {time}"),
+                    "%Y-%m-%d %H:%M",
+                )
+                .ok()?;
+                tz.from_local_datetime(&wall)
+                    .single()
+                    .map(|t| t.with_timezone(&Local))
+            };
+            (
+                local(date, from)?,
+                local(event["end_date"].as_str().unwrap_or(date), to)?,
+            )
+        }
+    };
+    if [start, end]
+        .iter()
+        .any(|time| time.second() != 0 || time.nanosecond() != 0)
+        || (end - start).num_minutes() > 1440
+        || title.contains(" | ")
+    {
+        return None;
+    }
+    EventRequest::new(title.into(), start, end, location).ok()
+}
+
 impl DemoCalendar {
+    pub fn review_schedule(&self, action: &Action) -> Result<ScheduleReview> {
+        if action.message().eq_ignore_ascii_case("propose lab") {
+            let start = Local::now()
+                .date_naive()
+                .and_hms_opt(16, 30, 0)
+                .and_then(|time| time.and_local_timezone(Local).single())
+                .ok_or(Error::InvalidEvent)?;
+            let end = start + chrono::Duration::minutes(330);
+            return ScheduleReview::parse(
+                json!({
+                    "stage":"proposed","assistant_message":"Review this sample personal event.",
+                    "intent":{"action":"create","event":{"title":"Lab","start_time":utc(start),"end_time":utc(end)}}
+                }),
+                || None,
+            );
+        }
+        Ok(ScheduleReview {
+            assistant: self.ask(action)?,
+            draft: None,
+            conflicts: Vec::new(),
+        })
+    }
+    pub fn ask_detailed(&self, action: &Action) -> Result<Assistant> {
+        self.ask(action)
+    }
     pub fn note(&self, action: &Action) -> Result<Note> {
         Ok(Note {
             id: "sample-note".into(),

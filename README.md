@@ -26,6 +26,14 @@ Lanes: each account's usage left, running and waiting jobs, and the on/off switc
 
 ![Lanes view with usage, status and disable action](docs/images/lanes.png)
 
+Demo mode (`scholar --demo`, invented events and lanes). Reviewing a booking with two clashes, each with its own Confirm / Reschedule:
+
+![Scheduling card with two clashes](docs/images/demo-schedule.png)
+
+Keyboard shortcuts (`F1` or `?`). Every sidebar item also shows its key: Calendar Ctrl+O, Lanes Ctrl+L, Jobs Ctrl+E, Settings Ctrl+G, chats Ctrl+P then 1-9:
+
+![Keyboard shortcuts overlay](docs/images/demo-shortcuts.png)
+
 ## How it fits together
 
 ```text

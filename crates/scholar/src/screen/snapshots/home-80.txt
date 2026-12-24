@@ -18,7 +18,7 @@
 | > _                                                                          |
 |                                                                              |
 |                                                                              |
+| [Coordinator] [Model default] [Effort auto] [Read only]  Tab controls        |
 |                                                                              |
-|                                                                              |
-| F2 Menu    Ctrl+K Search    F3 Lanes    Ctrl+C Quit                          |
+| F2 Menu    Ctrl+K Search    F3 Lanes    F1 Help    Ctrl+C Quit               |
 +------------------------------------------------------------------------------+

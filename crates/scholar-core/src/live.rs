@@ -1,7 +1,7 @@
 mod actions;
 mod free;
 use super::*;
-pub use actions::{Action, Assistant, Note, Undo};
+pub use actions::{Action, Assistant, Note, ScheduleReview, Undo};
 use chrono::{SecondsFormat, Utc};
 use reqwest::{
     blocking::{Client, RequestBuilder},
@@ -10,7 +10,11 @@ use reqwest::{
 };
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
-use std::{io::Read, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    io::Read,
+    time::Duration,
+};
 
 const API: &str = "https://scholarcal.com/api/public/v1";
 const MAX_BODY: u64 = 8 * 1024 * 1024;
@@ -87,6 +91,34 @@ impl LiveCalendar {
             client,
             base: API.into(),
         })
+    }
+    /// The device registry returns a bare devices object, without a success flag.
+    pub fn device_names(&self) -> Result<HashMap<String, String>> {
+        let (status, response) =
+            self.request(self.client.get(format!("{}/devices", self.base)), false)?;
+        if status == 401 {
+            self.session.disconnect();
+            return Err(Error::InvalidKey);
+        }
+        if status == 403 {
+            return Err(Error::MissingScope("agent:read"));
+        }
+        if status != 200 {
+            return Err(Error::Http(status));
+        }
+        let body = self.decode(response)?;
+        let devices = body["devices"].as_array().ok_or(Error::BadResponse)?;
+        Ok(devices
+            .iter()
+            .filter_map(|device| {
+                let id = device["id"].as_str()?;
+                let name = device["name"].as_str()?.trim();
+                if name.is_empty() || name.contains(id) || Uuid::parse_str(name).is_ok() {
+                    return None;
+                }
+                Some((id.to_owned(), name.to_owned()))
+            })
+            .collect())
     }
     fn send<T: DeserializeOwned>(&self, request: RequestBuilder, write: bool) -> Result<T> {
         let (status, response) = self.request(request, write)?;
@@ -173,6 +205,28 @@ impl LiveCalendar {
 impl Calendar for LiveCalendar {
     fn list_events(&self, start: Moment, end: Moment) -> Result<Window> {
         self.window("events", start, end)
+    }
+    fn agenda_events(&self, start: Moment, end: Moment) -> Result<Window> {
+        let mut window = self.list_events(start, end)?;
+        let pad = chrono::Duration::days(7);
+        let selected = match self.connected(start - pad, end + pad) {
+            Ok(rows) => rows,
+            Err(e @ (Error::InvalidKey | Error::MissingScope(_))) => return Err(e),
+            Err(_) => {
+                window.connected_partial = true;
+                return Ok(window);
+            }
+        };
+        window.truncated |= selected.truncated;
+        window.connected_partial |= selected.connected_partial;
+        let mut ids: HashSet<_> = window.events.iter().map(|e| e.id.clone()).collect();
+        window
+            .events
+            .extend(selected.events.into_iter().filter(|event| {
+                event.start < end && event.end > start && ids.insert(event.id.clone())
+            }));
+        window.events.sort_by_key(|event| event.start);
+        Ok(window)
     }
     fn availability(&self, start: Moment, end: Moment) -> Result<Window> {
         self.window("calendar/availability", start, end)

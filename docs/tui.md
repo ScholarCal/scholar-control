@@ -1,5 +1,13 @@
 # Scholar workspace in the terminal
 
+## Why
+
+> the tui looks pretty sweet btw. my vision for it is like it is kind of cleaner to route jobs than using discord. discord is also good, but this TUI bakes in the lane coordinator and scholarcal A2A as well. which kills 3 birds with 1 stone
+
+— Ethan
+
+## Overview
+
 **Design for the private Rust client · phase 1.** Open `scholar` in a terminal to start a chat, check which worker can take a job, or book time without losing your draft. In this design Calendar houses the existing week, day details and booking form. Today the executable opens directly on that week. Keep the Python menu, redirected help, demo and [one-line commands](commands.md) intact.
 
 The [Maxwell overview](https://github.com/Nyquest-ai/maxwell) and [guide](https://github.com/Nyquest-ai/maxwell/blob/main/docs/GUIDE.md) inform the pane layout and explicit handoff review. These sketches use invented data. The contracts are [TRM-001 through TRM-011](https://github.com/ethanrxla/smartcalendar/blob/main/docs/spec/terminal.md), the [public API](https://github.com/ethanrxla/smartcalendar/blob/main/docs/api/scholarcal-openapi.yaml) and the [coordination runner](https://github.com/ethanrxla/scholar-coordination/blob/main/skills/scholar-coordination/references/runner.md).

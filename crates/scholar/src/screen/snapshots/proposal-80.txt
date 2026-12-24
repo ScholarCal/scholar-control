@@ -1,0 +1,24 @@
++> Home [demo]  F2 Menu   Ctrl+K Search   F3 Lanes / Today --------------------+
+| REVIEW  ScholarCal  /  Read only  /  Over clashes off                        |
+|                                                                              |
+| Personal  /  60 min  /  Local                                                |
+| 2026-12-23 14:00 -05:00 to 2026-12-23 15:00 -05:00  Lab prep                 |
+| Coverage  Events + connected                                                 |
+|                                                                              |
+| > Clash 1 / 1  Calendar  2026-12-23 14:00 -05:00 - 2026-12-23 15:00 -05:00   |
+|  Office hours                                                                |
+|   [Enter Confirm]  [r Reschedule]                                            |
+| 0 of 1 confirmed. Force covers concurrent overlaps too.                      |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|Enter Confirm clash   r Reschedule   Tab Next   Esc Edit                      |
+|                                                                              |
+| Enter review  Esc interrupt  F5 Retry  Ctrl+K Search  Ctrl+C Quit            |
++------------------------------------------------------------------------------+

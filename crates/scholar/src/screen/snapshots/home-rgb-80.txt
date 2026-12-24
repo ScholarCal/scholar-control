@@ -18,9 +18,9 @@
 │ > _                                                                          │
 │                                                                              │
 │                                                                              │
+│ [Coordinator] [Model default] [Effort auto] [Read only]  Tab controls        │
 │                                                                              │
-│                                                                              │
-│ F2 Menu    Ctrl+K Search    F3 Lanes    Ctrl+C Quit                          │
+│ F2 Menu    Ctrl+K Search    F3 Lanes    F1 Help    Ctrl+C Quit               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 20,6 ▄ Rgb(11, 18, 31) Rgb(11, 18, 32)
 18,7 ▄ Rgb(10, 18, 31) Rgb(11, 18, 32)

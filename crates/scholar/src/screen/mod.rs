@@ -1,14 +1,22 @@
 mod brand;
 mod brand_frames;
+mod cards;
+mod chat;
+mod composer;
+mod coordinator;
 mod demo_lanes;
-mod hub;
+pub(crate) mod handoff;
+pub(crate) mod hub;
+mod inbox;
 mod inspector;
-mod lanes;
+pub(crate) mod lanes;
 mod layout;
 mod palette;
 mod shell;
+mod shortcuts;
 mod sidebar;
 mod theme;
+mod workers;
 pub use hub::setup;
 mod draw;
 mod state;
@@ -46,49 +54,10 @@ fn perform<C: Calendar>(agenda: &mut Agenda<C>, job: Job) -> Result<Reply> {
             };
             agenda
                 .calendar()
-                .list_events(midnight(first)?, midnight(first + Days::new(7))?)
+                .agenda_events(midnight(first)?, midnight(first + Days::new(7))?)
                 .map(Reply::Week)
         }
         Job::Book(request, force) => agenda.schedule(&request, force).map(Reply::Booked),
-    }
-}
-
-// Agenda and Session contain Rc. Construct them on the worker and only pass data across.
-fn worker(
-    demo: bool,
-    jobs: mpsc::Receiver<Job>,
-    replies: mpsc::SyncSender<Result<Reply>>,
-    ui: thread::Thread,
-) {
-    let mut sample = demo.then(|| DemoCalendar::new().map(Agenda::new));
-    let mut writer = None;
-    for job in jobs {
-        let result = if let Some(sample) = &mut sample {
-            match sample {
-                Ok(agenda) => perform(agenda, job),
-                Err(_) => Err(Error::InvalidEvent),
-            }
-        } else {
-            match job {
-                Job::Load(_) => Session::load(Access::ReadOnly)
-                    .and_then(LiveCalendar::new)
-                    .and_then(|calendar| perform(&mut Agenda::new(calendar), job)),
-                Job::Book(..) => {
-                    // Preserve the session's write denial after a 403. Reads stay independent.
-                    let agenda = match &mut writer {
-                        Some(agenda) => Ok(agenda),
-                        None => Session::load(Access::ReadWrite)
-                            .and_then(LiveCalendar::new)
-                            .map(|calendar| writer.insert(Agenda::new(calendar))),
-                    };
-                    agenda.and_then(|agenda| perform(agenda, job))
-                }
-            }
-        };
-        if replies.send(result).is_err() {
-            break;
-        }
-        ui.unpark();
     }
 }
 
@@ -99,7 +68,12 @@ struct Restore;
 impl Drop for Restore {
     fn drop(&mut self) {
         if ACTIVE.swap(false, Ordering::SeqCst) {
-            let _ = execute!(io::stdout(), Show, LeaveAlternateScreen);
+            let _ = execute!(
+                io::stdout(),
+                Show,
+                event::DisableBracketedPaste,
+                LeaveAlternateScreen
+            );
             let _ = terminal::disable_raw_mode();
         }
     }
@@ -123,7 +97,11 @@ pub fn run(demo: bool, still: bool) -> io::Result<()> {
     let _restore = Restore;
     terminal::enable_raw_mode()?;
     ACTIVE.store(true, Ordering::SeqCst);
-    execute!(io::stdout(), EnterAlternateScreen)?;
+    execute!(
+        io::stdout(),
+        EnterAlternateScreen,
+        event::EnableBracketedPaste
+    )?;
     let mut terminal = Terminal::new(CrosstermBackend::new(io::stdout()))?;
     use std::time::Instant;
     let theme = theme::Theme::detect();
@@ -138,10 +116,12 @@ pub fn run(demo: bool, still: bool) -> io::Result<()> {
     }
     let start = Instant::now();
     terminal.draw(|f| layout::draw(f, &mut s))?;
-    let (send, jobs) = mpsc::sync_channel(1);
+    let (send, jobs) = mpsc::sync_channel(16);
+    let (tx, updates) = mpsc::sync_channel(32);
+    s.send = Some(send.clone());
     let (replies, receive) = mpsc::sync_channel(1);
     let ui = thread::current();
-    thread::Builder::new().spawn(move || worker(demo, jobs, replies, ui))?;
+    thread::Builder::new().spawn(move || workers::worker(demo, jobs, replies, tx, ui))?;
     let (requests, rx) = mpsc::sync_channel::<hub::Request>(1);
     let (results, done) = mpsc::sync_channel(1);
     let ui = thread::current();
@@ -186,6 +166,8 @@ pub fn run(demo: bool, still: bool) -> io::Result<()> {
             }
         })?;
     }
+    let (device_tx, device_rx) = mpsc::sync_channel(1);
+    let mut devices_requested = demo;
     let mut pending = false;
     let mut next = Instant::now();
     let mut visible = false;
@@ -196,6 +178,7 @@ pub fn run(demo: bool, still: bool) -> io::Result<()> {
                 Event::Key(k) if k.kind == event::KeyEventKind::Press => {
                     s.key(k, size.width >= 132, size.width < 80 || size.height < 24)
                 }
+                Event::Paste(text) => s.paste(&text),
                 Event::Resize(w, h) => {
                     size.width = w;
                     size.height = h;
@@ -212,12 +195,25 @@ pub fn run(demo: bool, still: bool) -> io::Result<()> {
         }
         if let Ok(reply) = receive.try_recv() {
             pending = false;
+            if !devices_requested && reply.is_ok() {
+                devices_requested = send
+                    .try_send(workers::Work::Devices(device_tx.clone()))
+                    .is_ok();
+            }
             s.calendar.finish(reply);
+            dirty = true;
+        }
+        if let Ok(devices) = device_rx.try_recv() {
+            s.device_names = devices;
             dirty = true;
         }
         if let Ok((op, result)) = done.try_recv() {
             s.finish(op, result);
             next = Instant::now() + Duration::from_secs(5);
+            dirty = true;
+        }
+        for update in updates.try_iter().take(16) {
+            s.update(update);
             dirty = true;
         }
         let show = s.visible(size.width >= 132);
@@ -234,9 +230,9 @@ pub fn run(demo: bool, still: bool) -> io::Result<()> {
             dirty = true;
         }
         if matches!(s.calendar.page, Page::Loading) && !pending {
-            send.try_send(s.calendar.job.clone())
-                .map_err(|_| io::Error::other("worker stopped"))?;
-            pending = true;
+            pending = send
+                .try_send(workers::Work::Calendar(s.calendar.job.clone()))
+                .is_ok();
         }
         if s.frame != brand::STILL {
             let frame = if size.width < 80 || size.height < 24 {

@@ -1,0 +1,24 @@
++> Home [demo]  F2 Menu   Ctrl+K Search   F3 Lanes / Today --------------------+
+|  [+] 10:10  YOU  Check sync tests                                            |
+| Job R17  @codex-1  running                                                   |
+| Checking offline mode...                                                     |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+|                                                                              |
+| > _                                                                          |
+|                                                                              |
+| [Coordinator] [Model default] [Effort auto] [Read only] [Steps]              |
+| Chat 1  Tab controls  Shift+Enter newline  Over clashes off                  |
+|                                                                              |
+| Enter review  Esc interrupt  F5 Retry  Ctrl+K Search  Ctrl+C Quit            |
++------------------------------------------------------------------------------+

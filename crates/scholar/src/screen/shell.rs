@@ -27,16 +27,23 @@ pub enum Pane {
 pub enum Dialog {
     None,
     Search,
+    Help,
+    Jump,
     Reason,
     Confirm,
 }
 pub struct Shell {
     pub demo: bool,
+    pub models: Vec<String>,
+    pub contacts: Vec<String>,
     pub theme: Theme,
     pub calendar: State,
     pub view: View,
     pub pane: Pane,
     pub dialog: Dialog,
+    pub chats: Vec<super::chat::Chat>,
+    pub overlap: bool,
+    pub send: Option<std::sync::mpsc::SyncSender<super::workers::Work>>,
     pub drafts: Vec<String>,
     pub tab: usize,
     pub nav: usize,
@@ -50,6 +57,8 @@ pub struct Shell {
     pub quit: bool,
     pub frame: usize,
     pub board: Board,
+    pub device_names: std::collections::HashMap<String, String>,
+    pub inbox: usize,
     pub setup: Option<(Step, String)>,
     pub error: Option<&'static str>,
     pub busy: bool,
@@ -59,13 +68,36 @@ pub struct Shell {
 }
 impl Shell {
     pub fn new(demo: bool, theme: Theme, date: NaiveDate, motion: bool) -> Self {
+        let names = |var: &str| {
+            std::env::var(var)
+                .unwrap_or_default()
+                .split(',')
+                .map(str::trim)
+                .filter(|n| !n.is_empty() && n.len() <= 80 && !n.chars().any(char::is_control))
+                .take(100)
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        };
         Self {
+            models: if demo {
+                vec![]
+            } else {
+                names("SCHOLAR_HERMES_MODELS")
+            },
+            contacts: if demo {
+                vec!["Alex".into()]
+            } else {
+                names("SCHOLAR_CONTACTS")
+            },
             demo,
             theme,
             calendar: State::new(date),
             view: View::Home,
             pane: Pane::Main,
             dialog: Dialog::None,
+            chats: vec![Default::default()],
+            overlap: false,
+            send: None,
             drafts: vec![String::new()],
             tab: 0,
             nav: 0,
@@ -82,6 +114,8 @@ impl Shell {
             } else {
                 brand::STILL
             },
+            device_names: Default::default(),
+            inbox: 0,
             board: if demo {
                 demo_lanes::sample()
             } else {
@@ -96,7 +130,7 @@ impl Shell {
         }
     }
     pub fn visible(&self, wide: bool) -> bool {
-        wide || self.pane == Pane::Side || self.view == View::Lanes
+        wide || self.pane == Pane::Side || matches!(self.view, View::Lanes | View::Inbox)
     }
     pub fn refresh(&mut self) {
         if !self.demo && !self.busy && self.request.is_none() && self.dialog == Dialog::None {
@@ -151,10 +185,10 @@ impl Shell {
             }
         }
     }
-    fn open(&mut self, v: View) {
+    pub fn open(&mut self, v: View) {
         self.view = v;
         self.pane = Pane::Main;
-        if v == View::Lanes {
+        if matches!(v, View::Lanes | View::Inbox) {
             self.refresh()
         }
     }
@@ -162,13 +196,23 @@ impl Shell {
         self.dialog = Dialog::None;
         self.message.clear();
         match a {
+            Action::Newline => {
+                self.open(View::Home);
+                self.paste("\n")
+            }
+            Action::Command(cmd) => {
+                self.open(View::Home);
+                self.paste(cmd)
+            }
             Action::New => {
+                self.chats.push(Default::default());
                 self.drafts.push(String::new());
                 self.tab = self.drafts.len() - 1;
                 self.open(View::Home)
             }
             Action::Tab(i) => {
                 self.tab = i;
+                self.chats[i].unread = 0;
                 self.open(View::Home)
             }
             Action::Menu => {
@@ -195,6 +239,8 @@ impl Shell {
                     _ => Pane::Main,
                 }
             }
+            Action::Help => self.dialog = Dialog::Help,
+            Action::Jump => self.dialog = Dialog::Jump,
             Action::Search => {
                 self.dialog = Dialog::Search;
                 self.input.clear();
@@ -213,7 +259,7 @@ impl Shell {
             }
         }
     }
-    fn review(&mut self) {
+    pub(super) fn review(&mut self) {
         self.scroll = 0;
         if self.busy || self.request.is_some() {
             self.message = "Refreshing. Try again shortly.".into();
@@ -296,8 +342,28 @@ impl Shell {
                 (i + if prev { n - 1 } else { 1 }) % n
             }
         };
+        if let Some(action) = self.shortcut(event) {
+            self.action(action, wide);
+            return;
+        }
         if self.dialog != Dialog::None {
             match k {
+                _ if self.dialog == Dialog::Help => {
+                    if matches!(k, Esc | F(1) | Char('?') | Enter) {
+                        self.dialog = Dialog::None;
+                    }
+                }
+                _ if self.dialog == Dialog::Jump => {
+                    self.dialog = Dialog::None;
+                    if let Char(digit @ '1'..='9') = k {
+                        let i = digit as usize - '1' as usize;
+                        if i < self.chats.len() {
+                            self.action(Action::Tab(i), wide);
+                        } else {
+                            self.message = format!("Chat {digit} isn't open.");
+                        }
+                    }
+                }
                 Up | PageUp if self.dialog != Dialog::Search => {
                     self.scroll = self.scroll.saturating_sub(1)
                 }
@@ -341,11 +407,6 @@ impl Shell {
             return;
         }
         match k {
-            Char('k' | 'K') if ctrl => self.action(Action::Search, wide),
-            Char('n' | 'N') if ctrl => self.action(Action::New, wide),
-            F(2) => self.action(Action::Menu, wide),
-            F(3) => self.action(Action::Inspector, wide),
-            F(6) => self.action(Action::Cycle, wide),
             Esc if self.pane != Pane::Main => self.pane = Pane::Main,
             Char('q') if self.pane != Pane::Main => self.quit = true,
             _ if self.pane == Pane::Nav => {
@@ -383,22 +444,54 @@ impl Shell {
                     self.message = "Read only. Open Settings to allow changes.".into()
                 } else {
                     self.calendar.key(event);
+                    if matches!(self.calendar.page, Page::Confirm)
+                        && k == Enter
+                        && let Job::Book(request, _) = self.calendar.job.clone()
+                    {
+                        self.calendar.page = Page::Browse;
+                        self.calendar.job = Job::Load(self.calendar.first);
+                        let c = &mut self.chats[self.tab];
+                        if c.pending.is_some() || c.review.is_some() || !c.held.is_empty() {
+                            self.action(Action::New, wide);
+                        } else {
+                            c.held = std::mem::take(&mut self.drafts[self.tab]);
+                            self.open(View::Home);
+                        }
+                        self.drafts[self.tab] = request.draft();
+                        self.chats[self.tab].cursor = self.drafts[self.tab].len();
+                        self.submit(
+                            super::workers::Op::Book((*request).clone(), Default::default()),
+                            true,
+                        )
+                    }
                     self.quit = matches!(self.calendar.page, Page::Quit)
                 }
             }
-            Esc => self.open(View::Home),
-            Char('q') if self.view != View::Home || self.drafts[self.tab].is_empty() => {
+            Char('q')
+                if self.view != View::Home
+                    || self.drafts[self.tab].is_empty()
+                        && self.chats[self.tab].review.is_none()
+                        && self.chats[self.tab].prompt.is_none() =>
+            {
                 self.quit = true
             }
-            _ if self.view == View::Home => match k {
-                Char(c) if !ctrl && !c.is_control() => self.drafts[self.tab].push(c),
-                Backspace => {
-                    self.drafts[self.tab].pop();
+            _ if self.view == View::Home => self.compose(event),
+            Esc => self.open(View::Home),
+            Char('o') if self.view == View::Settings => self.overlap = !self.overlap,
+            _ if self.view == View::Inbox => match k {
+                Up | Down | Tab | BackTab => {
+                    self.inbox = step(self.inbox, super::inbox::count(self))
                 }
-                Enter if self.drafts[self.tab].is_empty() || self.drafts[self.tab] == "/lanes" => {
-                    self.open(View::Lanes)
-                }
-                Enter => self.message = "Local draft only. Ctrl+K for commands.".into(),
+                Char('r') => self.refresh(),
+                Enter => match super::inbox::selected(self) {
+                    Some(super::inbox::Selection::Chat(i)) => self.action(Action::Tab(i), wide),
+                    Some(super::inbox::Selection::Job(brief)) => {
+                        self.action(Action::New, wide);
+                        self.drafts[self.tab] = format!("Follow {} / {}", brief.repo, brief.key);
+                        self.submit(super::workers::Op::Lane(brief), true);
+                    }
+                    None => {}
+                },
                 _ => {}
             },
             Enter if self.view == View::Settings && (!self.busy || self.readonly) => {
@@ -410,6 +503,12 @@ impl Shell {
                     self.selected = step(self.selected, self.board.lanes.len())
                 }
                 Char('r') => self.refresh(),
+                Char('e') => {
+                    if let Some(l) = self.board.lanes.get(self.selected) {
+                        self.chats[self.tab].target = l.name.clone();
+                        self.open(View::Home)
+                    }
+                }
                 Enter => self.review(),
                 _ => {}
             },

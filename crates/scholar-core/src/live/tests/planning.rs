@@ -168,3 +168,116 @@ fn workflow_and_undo_receipts() {
     );
     assert_eq!(calls[1].body, Value::Null);
 }
+
+#[test]
+fn detailed_conflict_preserves_replay_identity() {
+    let conflict=json!({"stage":"conflict","conflicts":[{"id":"1","title":"Lab\u{1b}","start_time":"2026-12-23T17:00:00Z","end_time":"2026-12-23T18:00:00Z"}]}).to_string();
+    let (c, h) = fake(
+        Access::ReadWrite,
+        vec![(409, conflict.clone()), (409, conflict)],
+    );
+    let a = Action::new("Book lunch".into());
+    assert!(matches!(c.ask_detailed(&a),Err(Error::Conflict(rows)) if rows[0].title=="Lab"));
+    assert!(matches!(c.ask(&a), Err(Error::Action(_))));
+    let calls = h.join().unwrap();
+    assert_eq!(calls[0].body, calls[1].body);
+}
+
+#[test]
+fn selected_agenda_includes_shared_ongoing_and_connected_events_once() {
+    let personal = json!({"success":true,"data":[row()]});
+    let selected = json!({"success":true,"truncated":true,"connected_partial":true,"data":[row(),
+        {"id":"shared","title":"Team","start_time":utc(start()-chrono::Duration::hours(2)),"end_time":utc(end())},
+        {"id":"later","title":"Tomorrow","start_time":utc(end()),"end_time":utc(end()+chrono::Duration::hours(2))},
+        {"id":"connected","title":"Class","start_time":utc(start()),"end_time":utc(end())},
+        {"id":"old","status":"cancelled","start_time":utc(start()),"end_time":utc(end())}
+    ]});
+    let (c, h) = fake(
+        Access::ReadOnly,
+        vec![(200, personal.to_string()), (200, selected.to_string())],
+    );
+    let window = c.agenda_events(start(), end()).unwrap();
+    assert_eq!(
+        window
+            .events
+            .iter()
+            .map(|e| e.id.as_str())
+            .collect::<Vec<_>>(),
+        ["shared", "one", "connected"]
+    );
+    assert!(window.truncated && window.connected_partial);
+    let calls = h.join().unwrap();
+    assert!(calls[0].path.starts_with("/api/public/v1/events?"));
+    assert!(calls[1].path.contains("include_connected=true"));
+}
+
+#[test]
+fn public_device_names_use_read_scope_and_sanitized_labels() {
+    let id = Uuid::new_v4().to_string();
+    let devices = json!({"devices":[{"id":id,"name":"Office\nECHO"},{"id":"other","name":id}]});
+    let (c, h) = fake(Access::ReadOnly, vec![(200, devices.to_string())]);
+    let names = c.device_names().unwrap();
+    assert_eq!(names.len(), 1);
+    assert_eq!(names[&id], "Office[redacted]");
+    let calls = h.join().unwrap();
+    assert_eq!(calls[0].method, "GET");
+    assert_eq!(calls[0].path, "/api/public/v1/devices");
+}
+
+#[test]
+fn proposal_conversion_rejects_committed_shared_and_non_create_receipts() {
+    let proposal = json!({"stage":"proposed","intent":{"action":"create","event":{"title":"Review","location":"Hall"}},
+        "normalized":{"start_time_iso":utc(start()),"end_time_iso":utc(end())}});
+    let mut completed = proposal.clone();
+    completed["status"] = json!("completed");
+    let mut shared = proposal.clone();
+    shared["intent"]["event"]["shared_calendar_id"] = json!("group");
+    let mut update = proposal.clone();
+    update["intent"]["action"] = json!("update");
+    let mut invite = proposal.clone();
+    invite["intent"]["event"]["participants"] = json!(["student"]);
+    let (c, h) = fake(
+        Access::ReadWrite,
+        [proposal, completed, shared, update, invite]
+            .iter()
+            .map(|v| (200, v.to_string()))
+            .collect(),
+    );
+    let ask = || c.review_schedule(&Action::new("Book lab".into())).unwrap();
+    let draft = ask().draft.unwrap();
+    assert_eq!(draft.interval(), (start(), end()));
+    assert!(draft.draft().ends_with("Review | Hall"));
+    for _ in 0..4 {
+        assert!(ask().draft.is_none())
+    }
+    assert!(
+        h.join()
+            .unwrap()
+            .iter()
+            .all(|call| call.path.ends_with("/assistant/schedule"))
+    );
+}
+
+#[test]
+fn retained_conflict_queries_owner_zone_and_never_forces_assistant() {
+    let conflict = json!({"stage":"conflict","intent":{"action":"create","event":{"title":"Study","date":"2026-12-22","start_time":"09:00","end_time":"10:00"}},
+        "conflicts":[{"title":"Lab","start_time":utc(start()),"end_time":utc(end())}]});
+    let context = json!({"success":true,"data":{"timezone":"America/New_York"}});
+    let (c, h) = fake(
+        Access::ReadWrite,
+        vec![
+            (503, String::new()),
+            (409, conflict.to_string()),
+            (200, context.to_string()),
+        ],
+    );
+    let a = Action::new("Book study".into());
+    assert!(matches!(c.review_schedule(&a), Err(Error::Http(503))));
+    let review = c.review_schedule(&a).unwrap();
+    assert_eq!(review.conflicts[0].title, "Lab");
+    assert_eq!(review.draft.unwrap().interval(), (start(), end()));
+    let calls = h.join().unwrap();
+    assert_eq!(calls[0].body, calls[1].body);
+    assert!(calls[1].body.get("force").is_none());
+    assert_eq!(calls[2].path, "/api/public/v1/context");
+}
