@@ -21,4 +21,4 @@
 └─────────────────────┘└───────────────────────────────────────────────────────┘
  Event list cut short. A connected calendar is missing.
 
- Left/Right day   Up/Down event   Enter open   a add   r refresh   q quit
+ Left/Right day  Up/Down event  Enter open  c calendars  a add  r refresh

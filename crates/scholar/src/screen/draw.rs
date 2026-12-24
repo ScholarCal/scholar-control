@@ -3,8 +3,8 @@ use chrono::Days;
 use ratatui::{
     Frame,
     layout::{Constraint::*, Layout, Rect},
-    style::{Color, Style},
-    text::Line,
+    style::{Color, Modifier, Style},
+    text::{Line, Span},
     widgets::{Block, Paragraph, Wrap},
 };
 use scholar_core::Event;
@@ -24,9 +24,7 @@ fn browse(f: &mut Frame, area: Rect, s: &State, accent: Style) {
         .map(|i| {
             let date = s.first + Days::new(i);
             let count = s
-                .window
-                .events
-                .iter()
+                .visible_events()
                 .filter(|e| e.start.date_naive() == date)
                 .count();
             let active = i as usize == s.day;
@@ -58,7 +56,9 @@ fn browse(f: &mut Frame, area: Rect, s: &State, accent: Style) {
         .collect::<Vec<_>>();
     let count = s.events().count();
     let position = if count == 0 {
-        rows.push(Line::raw(if s.window.events.is_empty() {
+        rows.push(Line::raw(if s.picker.filtered() {
+            " No visible events on this day."
+        } else if s.window.events.is_empty() {
             " No events this week."
         } else {
             " No events on this day."
@@ -87,17 +87,27 @@ pub fn inside(f: &mut Frame, s: &State, demo: bool, color: bool, area: Rect) -> 
     let [header, body, warnings, status, keys] =
         Layout::vertical([Length(1), Min(1), Length(1), Length(1), Length(1)]).areas(area);
     let mode = if demo { " [demo]" } else { "" };
-    f.render_widget(
-        Line::styled(
-            format!(
-                " ScholarCal{mode}    {} - {}    Local time",
-                s.first.format("%b %d"),
-                (s.first + Days::new(6)).format("%b %d, %Y")
-            ),
-            accent,
-        ),
-        header,
+    let range = format!(
+        "{} - {}",
+        s.first.format("%b %d"),
+        (s.first + Days::new(6)).format("%b %d, %Y")
     );
+    let mut heading = if let Some(count) = s.picker.count() {
+        let local = if area.width >= 65 { "  Local time" } else { "" };
+        Line::styled(format!(" {range}{local}   {count}"), accent)
+    } else {
+        Line::styled(
+            format!(" ScholarCal{mode}    {range}    Local time"),
+            accent,
+        )
+    };
+    if s.picker.filtered() {
+        heading.push_span(Span::styled(
+            " (filtered)",
+            Style::default().add_modifier(Modifier::DIM),
+        ));
+    }
+    f.render_widget(heading, header);
     let mut warning = String::new();
     if s.window.truncated {
         warning.push_str(" Event list cut short.");
@@ -111,7 +121,7 @@ pub fn inside(f: &mut Frame, s: &State, demo: bool, color: bool, area: Rect) -> 
     let help = match &s.page {
         Page::Browse => {
             browse(f, body, s, accent);
-            " Left/Right day   Up/Down event   Enter open   a add   r refresh   q quit"
+            " Left/Right day  Up/Down event  Enter open  c calendars  a add  r refresh"
         }
         Page::Detail => {
             if let Some(e) = s.events().nth(s.selected) {

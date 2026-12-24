@@ -6,16 +6,33 @@ pub struct DemoCalendar {
     bookings: BTreeMap<Uuid, usize>,
 }
 impl DemoCalendar {
+    pub fn calendars() -> Vec<CalendarInfo> {
+        [
+            ("personal", "Personal", "owner", "#60a5fa"),
+            ("classes", "Class schedule", "viewer", "#34d399"),
+            ("advising", "Advising", "editor", "#fbbf24"),
+        ]
+        .into_iter()
+        .map(|(id, name, role, color)| CalendarInfo {
+            id: id.into(),
+            name: name.into(),
+            role: Some(role.into()),
+            color: Some(color.into()),
+            affects_availability: None,
+        })
+        .collect()
+    }
+
     pub fn new() -> Result<Self> {
         let today = Local::now().date_naive();
         let mut events = Vec::new();
-        for (day, hour, minutes, name) in [
-            (0, 17, 30, "Feed the animals"),
-            (0, 21, 90, "Study for CEN3062C"),
-            (1, 7, 60, "Gym"),
-            (1, 14, 90, "CEN3062C Lecture"),
-            (1, 17, 30, "Feed the animals"),
-            (3, 10, 30, "Advising meeting"),
+        for (day, hour, minutes, name, calendar) in [
+            (0, 17, 30, "Feed the animals", "personal"),
+            (0, 21, 90, "Study for CEN3062C", "classes"),
+            (1, 7, 60, "Gym", "personal"),
+            (1, 14, 90, "CEN3062C Lecture", "classes"),
+            (1, 17, 30, "Feed the animals", "personal"),
+            (3, 10, 30, "Advising meeting", "advising"),
         ] {
             let date = today + Days::new(day);
             let start = Local
@@ -23,6 +40,7 @@ impl DemoCalendar {
                 .earliest()
                 .ok_or(Error::InvalidEvent)?;
             events.push(Event {
+                calendar_id: Some(calendar.into()),
                 id: format!("event {}", events.len() + 1),
                 title: name.into(),
                 start,
@@ -76,6 +94,7 @@ impl Calendar for DemoCalendar {
             }
         }
         let event = Event {
+            calendar_id: Some("personal".into()),
             id: format!("event {}", self.events.len() + 1),
             title: clean(&r.title),
             start: r.start,

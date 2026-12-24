@@ -65,6 +65,75 @@ fn snapshots() {
         }
     }
 }
+
+#[test]
+fn picker_snapshots() {
+    let mut s = sample(Mode::Plain);
+    s.calendar.finish(Ok(Reply::Week(Default::default())));
+    palette(&mut s, "choose calendars");
+    assert_eq!(s.dialog, Dialog::Calendars);
+    keys(&mut s, &[Down, Char(' ')]);
+    for (w, h) in [(80, 24), (160, 45)] {
+        let text = render(&mut s, w, h);
+        let path = format!("src/screen/snapshots/picker-{w}.txt");
+        if std::env::var_os("UPDATE_SCHOLAR_SNAPSHOTS").is_some() {
+            std::fs::write(&path, &text).unwrap();
+        }
+        assert_eq!(text, std::fs::read_to_string(path).unwrap());
+        assert!(!text.contains("Availability"));
+        assert!(!text.contains("v Change"));
+    }
+}
+
+#[test]
+fn picker_filters_week_agenda_and_today_without_changing_scheduling_data() {
+    let mut s = sample(Mode::Plain);
+    let start = Local::now();
+    s.calendar.first = start.date_naive();
+    let event = |id: &str, title: &str| scholar_core::Event {
+        id: title.into(),
+        calendar_id: Some(id.into()),
+        title: title.into(),
+        start,
+        end: start + chrono::Duration::hours(1),
+    };
+    let events = vec![
+        event("personal", "Home task"),
+        event("classes", "Exam review"),
+    ];
+    s.calendar.finish(Ok(Reply::Week(scholar_core::Window {
+        events: events.clone(),
+        ..Default::default()
+    })));
+    s.key(KeyEvent::new(Char('o'), KeyModifiers::CONTROL), true, false);
+    let initial = render(&mut s, 160, 45);
+    assert_eq!(initial.matches("Home task").count(), 2);
+    assert_eq!(initial.matches("Exam review").count(), 2);
+    let week = |n| format!("> {}  {n:>3}", start.format("%a %b %d"));
+    assert!(initial.contains(&week(2)));
+    keys(&mut s, &[Down, Char('c'), Char(' '), Esc]);
+    assert_eq!(s.calendar.selected, 0);
+    let filtered = render(&mut s, 160, 45);
+    assert!(filtered.contains(&week(1)));
+    assert!(filtered.contains("Calendars 2/3 (filtered)"));
+    assert!(filtered.contains("TODAY (filtered)"));
+    assert!(!filtered.contains("Home task"));
+    assert_eq!(filtered.matches("Exam review").count(), 2);
+    assert_eq!(s.calendar.window.events, events);
+
+    keys(&mut s, &[Char('c'), Char('n'), Char(' ')]);
+    assert!(render(&mut s, 80, 24).contains("Keep at least one"));
+    keys(&mut s, &[Enter]);
+    assert_eq!(s.calendar.events().next().unwrap().title, "Home task");
+    assert!(render(&mut s, 132, 24).contains("Calendars 1/3 (filtered)"));
+    keys(&mut s, &[Char('c'), Char('a'), Enter]);
+    assert_eq!(s.calendar.events().count(), 2);
+    assert!(!render(&mut s, 80, 24).contains("(filtered)"));
+    s.readonly = false;
+    keys(&mut s, &[Char('a'), Char('c')]);
+    assert_eq!(s.dialog, Dialog::None);
+    assert!(matches!(&s.calendar.page, Page::Edit(f) if f.fields[0] == "c"));
+}
 #[test]
 fn animation_and_drawers() {
     assert_eq!(
@@ -273,7 +342,7 @@ fn demo_clash_journey() {
     let (a, _) = mpsc::sync_channel(1);
     let (b, updates) = mpsc::sync_channel(4);
     let ui = thread::current();
-    thread::spawn(move || workers::worker(true, rx, a, b, ui));
+    thread::spawn(move || workers::worker(true, rx, a, b, mpsc::channel().0, ui));
     s.paste("/add today 16:30 330 Lab");
     keys(&mut s, &[Enter]);
     s.update(updates.recv_timeout(Duration::from_secs(2)).unwrap());
@@ -311,6 +380,7 @@ fn chat_and_card_snapshots() {
                 let mut p = Proposal::default();
                 p.clashes.push((
                     scholar_core::Event {
+                        calendar_id: None,
                         id: "1".into(),
                         title: "Office hours".into(),
                         start,
@@ -380,8 +450,20 @@ fn shortcuts_from_every_pane_keep_drafts_and_show_in_help() {
         assert_eq!(s.dialog, Dialog::Help);
         let help = render(&mut s, 80, 24);
         for hint in [
-            "Ctrl+N", "Ctrl+K", "Ctrl+O", "Ctrl+L", "Ctrl+E", "Ctrl+G", "Ctrl+T", "Ctrl+P", "F1",
-            "F2", "F3", "F5", "F6",
+            "Ctrl+N",
+            "Ctrl+K",
+            "Ctrl+O",
+            "Ctrl+L",
+            "Ctrl+E",
+            "Ctrl+G",
+            "Ctrl+T",
+            "Ctrl+P",
+            "F1",
+            "F2",
+            "F3",
+            "F5",
+            "F6",
+            "Choose calendars",
         ] {
             assert!(help.contains(hint), "{hint} missing");
         }

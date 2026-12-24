@@ -27,6 +27,7 @@ pub enum Pane {
 pub enum Dialog {
     None,
     Search,
+    Calendars,
     Help,
     Jump,
     Reason,
@@ -78,6 +79,10 @@ impl Shell {
                 .map(str::to_owned)
                 .collect::<Vec<_>>()
         };
+        let mut calendar = State::new(date);
+        if demo {
+            calendar.picker = super::picker::Picker::demo();
+        }
         Self {
             models: if demo {
                 vec![]
@@ -91,7 +96,7 @@ impl Shell {
             },
             demo,
             theme,
-            calendar: State::new(date),
+            calendar,
             view: View::Home,
             pane: Pane::Main,
             dialog: Dialog::None,
@@ -248,6 +253,10 @@ impl Shell {
             }
             Action::Lanes => self.open(View::Lanes),
             Action::Calendar => self.open(View::Calendar),
+            Action::ChooseCalendars => {
+                self.open(View::Calendar);
+                self.dialog = Dialog::Calendars;
+            }
             Action::Inbox => self.open(View::Inbox),
             Action::Settings => self.open(View::Settings),
             Action::Theme => self.theme.day = !self.theme.day,
@@ -347,6 +356,12 @@ impl Shell {
             return;
         }
         if self.dialog != Dialog::None {
+            if self.dialog == Dialog::Calendars {
+                if !ctrl {
+                    self.picker_key(k);
+                }
+                return;
+            }
             match k {
                 _ if self.dialog == Dialog::Help => {
                     if matches!(k, Esc | F(1) | Char('?') | Enter) {

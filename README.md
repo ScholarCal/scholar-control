@@ -34,6 +34,8 @@ Keyboard shortcuts (`F1` or `?`). Every sidebar item also shows its key: Calenda
 
 ![Keyboard shortcuts overlay](docs/images/demo-shortcuts.png)
 
+Press **Ctrl+O**, then **c** to show or hide calendars in the terminal. This leaves availability, reminders and the desktop robot unchanged.
+
 ## How it fits together
 
 ```text

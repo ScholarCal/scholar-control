@@ -119,6 +119,16 @@ Run `scholar` with terminal input and output, or `scholar --demo` to practice wi
 - Viewing uses read access. Booking needs `agent:write`. If access is denied, quit and restart after updating permissions or logging in again.
 - Press `q` outside text entry or Ctrl+C anywhere to quit.
 
+### Choose calendars
+
+Open Calendar with **Ctrl+O** and press **c**, or find **Choose calendars** with **Ctrl+K**. Use Up and Down to move, **Space** to toggle a calendar, **a** to show all, and **n** to show only the highlighted calendar. At least one stays visible. **Enter** or **Esc** closes the picker and keeps your changes. Press **r** in Calendar to refresh the list.
+
+The checkboxes filter the week counts, agenda and TODAY panel. The header shows how many calendars are visible and marks a filtered view. A gap in that view may still be busy. Visibility never changes chat free time, clash checks, the desktop robot, reminders, or other apps.
+
+The picker lists calendars returned by `GET /api/public/v1/calendars`. New calendars and events without a matching calendar ID stay visible. The TUI saves hidden IDs under `scholar/calendars` in your user config directory (`%APPDATA%` on Windows, `$XDG_CONFIG_HOME` or `~/.config` on Unix). It uses the account ID when supplied, otherwise a one-way fingerprint of the API key. In that case a new key starts with all calendars visible. Demo choices last only for the session.
+
+When ScholarCal reports `affects_availability`, the separate Availability column shows **affects availability** or **agent**. Agent events leave your time available. To change this account setting, enable writes in Settings with **Ctrl+G**, return to the picker and press **v** on the calendar. Review the change and press **y** to confirm or **n** or **Esc** to cancel. This requires `agent:write`.
+
 ## Workspace shortcuts
 
 Press **F1** for help in the composer or **?** outside text entry. Esc closes help and returns focus. Navigation works from the center, sidebar and inspector. Close a search or confirmation prompt with Esc before switching views.
@@ -140,6 +150,7 @@ Press **F1** for help in the composer or **?** outside text entry. Esc closes he
 | Page Up / Page Down / End | Scroll through a chat / resume following output with End |
 | Arrows / Enter | Select a day or item / show details or actions |
 | a in Calendar / e in Lanes | Start an event / address a draft to the selected lane |
+| c in Calendar | Choose calendars for the week, agenda and TODAY |
 | r in Calendar or Lanes | Refresh |
 | Enter in Settings / t / o | Toggle writes / switch theme / toggle session overlap consent |
 | y / n in a confirmation | Confirm / cancel |
