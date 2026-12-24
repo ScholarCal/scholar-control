@@ -81,6 +81,7 @@ fn sorted_local_events_and_availability() {
     late["title"] = Value::Null;
     let mut early = row();
     early["id"] = json!("x\r\u{9b}y");
+    early["calendar_id"] = json!("business");
     early["title"] = json!("L\u{1b}ab\nECHO");
     let body =
         json!({"success":true,"data":[late,early],"truncated":true,"connected_partial":true})
@@ -89,6 +90,8 @@ fn sorted_local_events_and_availability() {
     let rows = c.list_events(start(), end()).unwrap();
     assert!(rows.truncated && rows.connected_partial);
     assert_eq!(rows.events[0].start, start());
+    assert_eq!(rows.events[0].calendar_id.as_deref(), Some("business"));
+    assert_eq!(rows.events[1].calendar_id, None);
     assert!(rows.events[0].title == "Lab[redacted]" && rows.events[0].id == "xy");
     assert_eq!(rows.events[1].title, "(untitled)");
     assert_eq!(c.availability(start(), end()).unwrap(), rows);
@@ -252,4 +255,5 @@ fn retries_report_running_reused_and_deleted_bookings() {
     }
     h.join().unwrap();
 }
+mod calendars;
 mod planning;

@@ -219,7 +219,9 @@ pub fn draw(f: &mut Frame, s: &mut Shell) {
     if wide || s.pane == Pane::Side {
         inspector::draw(f, Rect::new(a.width - 42, 0, 42, a.height), s)
     }
-    if matches!(s.dialog, Dialog::Help | Dialog::Jump) {
+    if s.dialog == Dialog::Calendars {
+        super::picker::draw(f, center, s);
+    } else if matches!(s.dialog, Dialog::Help | Dialog::Jump) {
         super::shortcuts::draw(f, a, s);
     } else if s.dialog != Dialog::None {
         inspector::dialog(

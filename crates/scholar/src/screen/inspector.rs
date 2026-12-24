@@ -186,6 +186,9 @@ pub fn draw(f: &mut Frame, a: Rect, s: &mut Shell) {
         .min(p.line_count(area.width).saturating_sub(height as usize));
     f.render_widget(p.scroll((s.side as u16, 0)), area);
     let mut title = String::from(" TODAY");
+    if s.calendar.picker.filtered() {
+        title += " (filtered)"
+    }
     if s.calendar.window.truncated {
         title += "  truncated"
     }
@@ -197,9 +200,7 @@ pub fn draw(f: &mut Frame, a: Rect, s: &mut Shell) {
     let mut y = height + 2;
     for e in s
         .calendar
-        .window
-        .events
-        .iter()
+        .visible_events()
         .filter(|e| e.start.date_naive() <= now.date_naive() && e.end > now)
         .take(3)
     {
@@ -223,6 +224,7 @@ pub fn draw(f: &mut Frame, a: Rect, s: &mut Shell) {
                     " No key. Open Calendar to connect."
                 }
                 super::Page::Failed(_) => " Open Calendar to retry",
+                _ if s.calendar.picker.filtered() => " No upcoming visible events",
                 _ => " No upcoming events",
             },
             s.theme.muted(),

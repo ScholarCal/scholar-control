@@ -1,0 +1,24 @@
++> Calendar [demo]  F2 Menu   Ctrl+K Search   F3 Lanes / Today ----------------+
+| Dec 23 - Dec 29, 2026  Local time   Calendars 2/3 (filtered)                 |
+|┌ Week / events ──────┐┌ Agenda / Wednesday ─────────────────────────────────┐|
+|│> Wed Dec 23    0    ││ No visible events on this day.                      │|
+|│  Thu Dec 24    0    ││                                                     │|
+|│  +> Choose calendars ---------------------------------------------------+  │|
+|│  |  Calendars 2/3    Checkboxes only change what you see here.          |  │|
+|│  |                                                                      |  │|
+|│  |       Calendar                                  Role      Color      |  │|
+|│  |   [x] Personal                                  owner     #60a5fa    |  │|
+|│  | > [ ] Class schedule                            viewer    #34d399    |  │|
+|│  |   [x] Advising                                  editor    #fbbf24    |  │|
+|│  |                                                                      |  │|
+|│  |                                                                      |  │|
+|│  |  Up/Down select    2/3                                               |  │|
+|│  |  Space toggle    a All    n Only current    Enter/Esc Close          |  │|
+|│  |                                                                      |  │|
+|└──+----------------------------------------------------------------------+──┘|
+|                                                                              |
+|                                                                              |
+| Left/Right day  Up/Down event  Enter open  c calendars  a add  r refresh     |
+|                                                                              |
+| F2 Menu    Ctrl+K Search    F3 Lanes    F1 Help    Ctrl+C Quit               |
++------------------------------------------------------------------------------+

@@ -16,6 +16,7 @@ pub enum Op {
 }
 pub enum Work {
     Calendar(Job),
+    Availability(String, bool),
     Devices(mpsc::SyncSender<std::collections::HashMap<String, String>>),
     Chat(Box<Turn>),
 }
@@ -264,6 +265,7 @@ pub fn worker(
     jobs: mpsc::Receiver<Work>,
     replies: mpsc::SyncSender<Result<Reply>>,
     tx: mpsc::SyncSender<Update>,
+    calendars: mpsc::Sender<picker::Update>,
     ui: thread::Thread,
 ) {
     let mut sample = demo.then(|| DemoCalendar::new().map(Agenda::new));
@@ -319,11 +321,25 @@ pub fn worker(
                 let r = match &mut sample {
                     Some(Ok(a)) => perform(a, j),
                     Some(Err(_)) => Err(Error::InvalidEvent),
-                    None => get().and_then(|_| perform(live.as_mut().unwrap(), j)),
+                    None => get().and_then(|_| {
+                        let a = live.as_mut().unwrap();
+                        if matches!(j, Job::Load(_)) {
+                            let _ = calendars.send(picker::Update::List(a.calendar().calendars()));
+                            ui.unpark();
+                        }
+                        perform(a, j)
+                    }),
                 };
                 if replies.send(r).is_err() {
                     break;
                 }
+            }
+            Work::Availability(id, affects) => {
+                let result = match &live {
+                    Some(a) => a.calendar().set_availability(&id, affects),
+                    None => Err(Error::Disconnected),
+                };
+                let _ = calendars.send(picker::Update::Availability(id, affects, result));
             }
             Work::Chat(t) => {
                 let r = match &mut sample {

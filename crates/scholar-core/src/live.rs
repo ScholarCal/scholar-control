@@ -1,7 +1,9 @@
 mod actions;
+mod calendars;
 mod free;
 use super::*;
 pub use actions::{Action, Assistant, Note, ScheduleReview, Undo};
+pub use calendars::{CalendarInfo, CalendarList};
 use chrono::{SecondsFormat, Utc};
 use reqwest::{
     blocking::{Client, RequestBuilder},

@@ -40,6 +40,7 @@ fn fixture() -> State {
     let mut s = State::new(start.date_naive());
     s.finish(Ok(Reply::Week(Window {
         events: vec![Event {
+            calendar_id: Some("personal".into()),
             title: "Study group".into(),
             id: "one".into(),
             start,

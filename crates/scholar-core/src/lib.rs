@@ -10,7 +10,9 @@ mod session;
 
 pub use booking::{Agenda, AuditLog, Observer};
 pub use demo::DemoCalendar;
-pub use live::{Action, Assistant, LiveCalendar, Note, ScheduleReview, Undo};
+pub use live::{
+    Action, Assistant, CalendarInfo, CalendarList, LiveCalendar, Note, ScheduleReview, Undo,
+};
 pub use session::{Access, Session};
 
 use chrono::{DateTime, Local};
@@ -92,6 +94,7 @@ fn clean(text: &str) -> String {
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct Event {
     pub id: String,
+    pub calendar_id: Option<String>,
     #[serde(default = "untitled", deserialize_with = "title")]
     pub title: String,
     #[serde(rename = "start_time")]

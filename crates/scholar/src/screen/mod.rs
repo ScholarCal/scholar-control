@@ -1,5 +1,6 @@
 mod brand;
 mod brand_frames;
+mod calendar_prefs;
 mod cards;
 mod chat;
 mod composer;
@@ -12,6 +13,7 @@ mod inspector;
 pub(crate) mod lanes;
 mod layout;
 mod palette;
+mod picker;
 mod shell;
 mod shortcuts;
 mod sidebar;
@@ -120,8 +122,10 @@ pub fn run(demo: bool, still: bool) -> io::Result<()> {
     let (tx, updates) = mpsc::sync_channel(32);
     s.send = Some(send.clone());
     let (replies, receive) = mpsc::sync_channel(1);
+    let (calendar_tx, calendar_rx) = mpsc::channel();
     let ui = thread::current();
-    thread::Builder::new().spawn(move || workers::worker(demo, jobs, replies, tx, ui))?;
+    thread::Builder::new()
+        .spawn(move || workers::worker(demo, jobs, replies, tx, calendar_tx, ui))?;
     let (requests, rx) = mpsc::sync_channel::<hub::Request>(1);
     let (results, done) = mpsc::sync_channel(1);
     let ui = thread::current();
@@ -192,6 +196,10 @@ pub fn run(demo: bool, still: bool) -> io::Result<()> {
         }
         if s.quit {
             break;
+        }
+        for update in calendar_rx.try_iter() {
+            s.calendar.picker.update(update);
+            dirty = true;
         }
         if let Ok(reply) = receive.try_recv() {
             pending = false;

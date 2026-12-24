@@ -78,6 +78,7 @@ pub struct State {
     pub day: usize,
     pub selected: usize,
     pub window: Window,
+    pub picker: super::picker::Picker,
     pub page: Page,
     pub job: Job,
     pub notice: String,
@@ -91,6 +92,7 @@ impl State {
             day: 0,
             selected: 0,
             window: Window::default(),
+            picker: Default::default(),
             page: Page::Loading,
             job: Job::Load(first),
             notice: String::new(),
@@ -102,10 +104,12 @@ impl State {
         self.first + Days::new(self.day as u64)
     }
 
+    pub fn visible_events(&self) -> impl Iterator<Item = &Event> {
+        self.window.events.iter().filter(|e| self.picker.visible(e))
+    }
+
     pub fn events(&self) -> impl Iterator<Item = &Event> {
-        self.window
-            .events
-            .iter()
+        self.visible_events()
             .filter(|e| e.start.date_naive() == self.date())
     }
 

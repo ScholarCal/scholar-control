@@ -1,0 +1,45 @@
++ F2 Menu -----------------++> Calendar [demo]  F2 Menu   Ctrl+K Search   F3 Lanes / Today --------------------------++ F3 Lanes / Today ----------------------+
+|                          || Dec 23 - Dec 29, 2026  Local time   Calendars 2/3 (filtered)                           ||                                        |
+|  .---.                   ||┌ Week / events ──────┐┌ Agenda / Wednesday ───────────────────────────────────────────┐|| codex-1  /  Codex  /  studio           |
+|  (o o)  ScholarCal       ||│> Wed Dec 23    0    ││ No visible events on this day.                                │|| READY  1/2 running  0 waiting          |
+|  '--/                    ||│  Thu Dec 24    0    ││                                                               │|| 5h [#######...] 70% LEFT               |
+|                          ||│  Fri Dec 25    0    ││                                                               │|| Weekly [####......] 40% LEFT           |
+|                          ||│  Sat Dec 26    0    ││                                                               │|| Sample 4s ago  /  >10% LEFT            |
+| New chat           Ctrl+N||│  Sun Dec 27    0    ││                                                               │||                                        |
+| Search             Ctrl+K||│  Mon Dec 28    0    ││                                                               │|| claude-2  /  Claude  /  desk           |
+| Calendar           Ctrl+O||│  Tue Dec 29    0    ││                                                               │|| DISABLED  0/1 running  1 waiting       |
+| Lanes              Ctrl+L||│                     ││                                                               │|| Reason  Reserved for review            |
+| Jobs / Inbox       Ctrl+E||│                     ││                                                               │|| Overall [#####.....] 55% LEFT          |
+| Chat 1           Ctrl+P 1||│                     ││                                                               │|| Sample 4s ago  /  >10% LEFT            |
+|                          ||│                     ││                                                               │||                                        |
+|                          ||│                     ││                                                               │|| gemini-a  /  Gemini  /  hub            |
+|                          ||│                     ││                                                               │|| CAPPED  0/1 running  0 waiting         |
+|                          ||│  +> Choose calendars -------------------------------------------------------------+  │|| Weekly [#.........] 10% LEFT           |
+|                          ||│  |  Calendars 2/3    Checkboxes only change what you see here.                    |  │|| Sample 4s ago  /  >10% LEFT            |
+|                          ||│  |                                                                                |  │||                                        |
+|                          ||│  |       Calendar                                            Role      Color      |  │|| 1 auto waiting  /  Enter All lanes     |
+|                          ||│  |   [x] Personal                                            owner     #60a5fa    |  │||                                        |
+|                          ||│  | > [ ] Class schedule                                      viewer    #34d399    |  │||                                        |
+|                          ||│  |   [x] Advising                                            editor    #fbbf24    |  │||                                        |
+|                          ||│  |                                                                                |  │||                                        |
+|                          ||│  |                                                                                |  │||                                        |
+|                          ||│  |  Up/Down select    2/3                                                         |  │||                                        |
+|                          ||│  |  Space toggle    a All    n Only current    Enter/Esc Close                    |  │||                                        |
+|                          ||│  |                                                                                |  │||                                        |
+|                          ||│  +--------------------------------------------------------------------------------+  │||                                        |
+|                          ||│                     ││                                                               │||                                        |
+|                          ||│                     ││                                                               │||                                        |
+|                          ||│                     ││                                                               │||                                        |
+|                          ||│                     ││                                                               │||                                        |
+|                          ||│                     ││                                                               │||                                        |
+|                          ||│                     ││                                                               │||                                        |
+|                          ||│                     ││                                                               │||                                        |
+|                          ||│                     ││                                                               │||                                        |
+|                          ||│                     ││                                                               │||                                        |
+|                          ||└─────────────────────┘└───────────────────────────────────────────────────────────────┘||                                        |
+|                          ||                                                                                        || TODAY (filtered)                       |
+|                          ||                                                                                        || No upcoming visible events             |
+| Theme  Midnight    Ctrl+T|| Left/Right day  Up/Down event  Enter open  c calendars  a add  r refresh               ||                                        |
+| Settings Read only Ctrl+G||                                                                                        ||                                        |
+|                          || F2 Menu    Ctrl+K Search    F3 Lanes    F1 Help    Ctrl+C Quit                         ||                                        |
++--------------------------++----------------------------------------------------------------------------------------++----------------------------------------+

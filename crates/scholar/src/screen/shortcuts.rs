@@ -28,6 +28,7 @@ impl Action {
             Self::Tab(i @ 0..=8) => format!("Ctrl+P {}", i + 1),
             Self::Tab(_) => "Ctrl+K".into(),
             Self::Help => "F1 / ?".into(),
+            Self::ChooseCalendars => "c in Calendar".into(),
             Self::Menu => "F2".into(),
             Self::Inspector => "F3".into(),
             Self::Cycle => "F6".into(),
@@ -67,6 +68,14 @@ impl Shell {
             F(3) => Some(Action::Inspector),
             F(6) => Some(Action::Cycle),
             Char('?') if !typing => Some(Action::Help),
+            Char('c')
+                if self.view == View::Calendar
+                    && self.pane == Pane::Main
+                    && !typing
+                    && event.modifiers.is_empty() =>
+            {
+                Some(Action::ChooseCalendars)
+            }
             Char(digit @ '1'..='9') if !typing && event.modifiers.is_empty() => {
                 let i = digit as usize - '1' as usize;
                 (i < self.chats.len()).then_some(Action::Tab(i))
@@ -132,6 +141,7 @@ pub(super) fn draw(f: &mut Frame, area: Rect, s: &Shell) {
         ("Tab / Shift+Tab   Controls", "e        Draft a lane job"),
         ("PgUp / PgDn       Scroll", "y        Confirm review"),
         ("End         Follow output", "n / Esc  Cancel review"),
+        ("", "c        Choose calendars"),
     ]
     .into_iter()
     .enumerate()

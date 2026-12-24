@@ -8,6 +8,7 @@ pub enum Action {
     Help,
     Jump,
     Calendar,
+    ChooseCalendars,
     Lanes,
     Inbox,
     Theme,
@@ -33,6 +34,7 @@ impl Action {
             Self::Jump => "Go to chat".into(),
             Self::Help => "Keyboard shortcuts".into(),
             Self::Calendar => "Calendar".into(),
+            Self::ChooseCalendars => "Choose calendars".into(),
             Self::Lanes => "Lanes".into(),
             Self::Inbox => {
                 let n: usize = s.chats.iter().map(|c| c.unread).sum();
@@ -80,7 +82,7 @@ pub fn results(s: &Shell) -> Vec<Action> {
     use Action::*;
     let mut items = menu(s);
     items.retain(|a| *a != Search);
-    items.push(Newline);
+    items.extend([ChooseCalendars, Newline]);
     items.extend(super::composer::COMMANDS.into_iter().map(Command));
     items.extend([Menu, Inspector, Cycle, Jump, Help, Refresh, Quit]);
     items.extend((0..s.board.lanes.len()).map(Lane));
