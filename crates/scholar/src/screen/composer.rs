@@ -2,9 +2,9 @@ use super::{brand, layout::line, shell::*, theme::Mode};
 use crossterm::event::{KeyCode::*, KeyEvent, KeyModifiers};
 use ratatui::{Frame, layout::Rect, style::Color};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
-pub const COMMANDS: [&str; 17] = [
+pub const COMMANDS: [&str; 18] = [
     "/today", "/week", "/free", "/add", "/ask", "/note", "/undo", "/lanes", "/jobs", "/handoff",
-    "/enable", "/disable", "/recover", "/machine", "/peer", "/meet", "/contact",
+    "/enable", "/disable", "/recover", "/machine", "/peer", "/meet", "/thread", "/contact",
 ];
 pub fn rows(s: &str, width: usize) -> Vec<String> {
     let mut out = vec![String::new()];
@@ -24,6 +24,9 @@ pub fn rows(s: &str, width: usize) -> Vec<String> {
 }
 impl Shell {
     fn suggestions(&self) -> Vec<String> {
+        if self.chats[self.tab].agent.is_some() {
+            return vec![];
+        }
         let d = &self.drafts[self.tab];
         if d.starts_with('@') {
             return std::iter::once("@auto".into())
@@ -131,6 +134,13 @@ impl Shell {
                     c.focus = 0;
                 }
             }
+            Char('x')
+                if c.focus == 5
+                    && (c.agent.is_some()
+                        || c.log.get(c.selected).is_some_and(|e| e.untrusted)) =>
+            {
+                self.message = "Agent text stays in this chat.".into();
+            }
             Char('x') if c.focus == 5 && !c.log.is_empty() => {
                 if let Some(i) = c.excerpts.iter().position(|v| *v == c.selected) {
                     c.excerpts.remove(i);
@@ -165,6 +175,10 @@ impl Shell {
             }
             Tab | BackTab => c.focus = (c.focus + if k == Tab { 1 } else { 5 }) % 6,
             Enter | Left | Right | Up | Down if c.focus != 0 => match c.focus {
+                1 if c.agent.is_some() => {
+                    self.message =
+                        "This thread has a fixed recipient. Ctrl+N starts a new chat.".into();
+                }
                 1 => {
                     let mut options = vec![String::new(), "ScholarCal".into(), "auto".into()];
                     options.extend(self.board.lanes.iter().map(|l| l.name.clone()));
@@ -296,10 +310,13 @@ pub fn draw(f: &mut Frame, a: Rect, s: &Shell) {
             a.y + y + (pre.len() - start - 1) as u16,
         ))
     }
-    let target = d
-        .strip_prefix('@')
-        .and_then(|v| v.split_whitespace().next())
-        .unwrap_or(c.destination());
+    let target = if c.agent.is_some() {
+        c.destination()
+    } else {
+        d.strip_prefix('@')
+            .and_then(|v| v.split_whitespace().next())
+            .unwrap_or(c.destination())
+    };
     let mut controls = String::new();
     let model = if target == "Coordinator" && !c.hermes.model.is_empty() {
         format!("Model {}", c.hermes.model)
@@ -329,7 +346,20 @@ pub fn draw(f: &mut Frame, a: Rect, s: &Shell) {
         f,
         a,
         a.height - 1,
-        if c.focus == 5 {
+        if c.agent.is_some() {
+            format!(
+                " Chat {}   Enter review   Ctrl+N new chat   Agent text is untrusted",
+                s.tab + 1
+            )
+        } else if d.starts_with("/thread ") {
+            " /thread THREAD_UUID   Read messages and replies".into()
+        } else if d.starts_with("/peer ") {
+            " /peer NAME OR EMAIL | MESSAGE".into()
+        } else if d.starts_with("/meet ") {
+            " /meet NAME | MINUTES | YYYY-MM-DD | HH:MM | TITLE".into()
+        } else if d.starts_with("/machine ") {
+            " /machine NAME | codex or claude-code | MESSAGE".into()
+        } else if c.focus == 5 {
             format!(
                 " Steps  Arrows select  Enter expand  x excerpt  {} selected",
                 c.excerpts.len()

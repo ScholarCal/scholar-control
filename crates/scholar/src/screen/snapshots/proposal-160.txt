@@ -10,9 +10,9 @@
 | Calendar           Ctrl+O||   [Enter Confirm]  [r Reschedule]                                                      || DISABLED  0/1 running  1 waiting       |
 | Lanes              Ctrl+L|| 0 of 1 confirmed. Force covers concurrent overlaps too.                                || Reason  Reserved for review            |
 | Jobs / Inbox       Ctrl+E||                                                                                        || Overall [#####.....] 55% LEFT          |
-| Chat 1           Ctrl+P 1||                                                                                        || Sample 4s ago  /  >10% LEFT            |
-|                          ||                                                                                        ||                                        |
-|                          ||                                                                                        || gemini-a  /  Gemini  /  hub            |
+| Machines           Ctrl+B||                                                                                        || Sample 4s ago  /  >10% LEFT            |
+| Contacts / A2A     Ctrl+A||                                                                                        ||                                        |
+| Chat 1           Ctrl+P 1||                                                                                        || gemini-a  /  Gemini  /  hub            |
 |                          ||                                                                                        || CAPPED  0/1 running  0 waiting         |
 |                          ||                                                                                        || Weekly [#.........] 10% LEFT           |
 |                          ||                                                                                        || Sample 4s ago  /  >10% LEFT            |

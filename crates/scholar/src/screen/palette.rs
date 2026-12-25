@@ -9,7 +9,9 @@ pub enum Action {
     Jump,
     Calendar,
     Lanes,
-    Inbox, Machines, Contacts,
+    Inbox,
+    Machines,
+    Contacts,
     Theme,
     Settings,
     Menu,
@@ -34,7 +36,8 @@ impl Action {
             Self::Help => "Keyboard shortcuts".into(),
             Self::Calendar => "Calendar".into(),
             Self::Lanes => "Lanes".into(),
-            Self::Machines=>"Machines".into(), Self::Contacts=>"Contacts / A2A".into(),
+            Self::Machines => "Machines".into(),
+            Self::Contacts => "Contacts / A2A".into(),
             Self::Inbox => {
                 let n: usize = s.chats.iter().map(|c| c.unread).sum();
                 if n == 0 {
@@ -64,7 +67,11 @@ impl Action {
                 format!(
                     "Chat {}{count}  {}",
                     i + 1,
-                    s.drafts[i].lines().next().unwrap_or_default()
+                    if s.chats[i].agent.is_some() {
+                        s.chats[i].destination()
+                    } else {
+                        s.drafts[i].lines().next().unwrap_or_default()
+                    }
                 )
             }
         }

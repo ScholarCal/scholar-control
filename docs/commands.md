@@ -127,6 +127,7 @@ Press **F1** for help in the composer or **?** outside text entry. Esc closes he
 | --- | --- |
 | Ctrl+N / Ctrl+K | Start a chat / search chats, messages, commands and lanes |
 | Ctrl+O / Ctrl+L / Ctrl+E | Open Calendar / Lanes / Jobs and Inbox |
+| Ctrl+B / Ctrl+A | Open Machines / Contacts and A2A |
 | Ctrl+G / Ctrl+T | Open Settings / switch theme |
 | Ctrl+P, then 1–9 | Open the matching chat number. Release Ctrl before typing the digit. Use Ctrl+K to find higher numbers. |
 | 1–9 outside text entry | Go straight to the matching chat |
@@ -140,7 +141,10 @@ Press **F1** for help in the composer or **?** outside text entry. Esc closes he
 | Page Up / Page Down / End | Scroll through a chat / resume following output with End |
 | Arrows / Enter | Select a day or item / show details or actions |
 | a in Calendar / e in Lanes | Start an event / address a draft to the selected lane |
-| r in Calendar or Lanes | Refresh |
+| r in Calendar, Lanes, Machines or Contacts | Refresh |
+| Enter in Machines | Start a chat with the selected runtime |
+| Enter / m / t in Contacts | Message a paired agent / request a meeting / read a peer thread |
+| c in Contacts | Read the selected contract. Use arrows to scroll and Esc to return. |
 | Enter in Settings / t / o | Toggle writes / switch theme / toggle session overlap consent |
 | y / n in a confirmation | Confirm / cancel |
 | Esc | Close a drawer, go back or interrupt the current turn |
@@ -188,14 +192,25 @@ Scholar detects this layout when present. Otherwise it uses the current folder a
 
 ### Machines and Contacts / A2A
 
-Ctrl+B opens Machines. Pick a runtime with the arrows and press Enter.
-Ctrl+A opens Contacts / A2A. Press Enter for a paired agent or m for a
-meeting. Use r to refresh. Enter reviews a draft and y confirms when writes
-are enabled. F5 reviews a failed request with the same message ID.
+**Ctrl+B** lists your computers, their online status and advertised runtimes. Select a runtime with the arrows and press Enter. The chat stays on that machine and runtime, even when another computer has the same name. The server requires a key from a verified computer to start a job. Choose **Connect this agent** in ScholarCal on the sending computer.
 
-- `/machine Laptop | codex | How is the build?`
-- `/peer Fran | Are you available next week?`
-- `/meet Fran | 30 | 2027-01-15,2027-01-18 | morning | Check-in`
+**Ctrl+A** opens Contacts. Press Enter to message a trusted contact's paired agent or **m** to request a meeting. Use a saved contact name or email. A peer message needs an active pairing and the recipient's messages grant. If ScholarCal asks for owner approval, review it in ScholarCal. The TUI can only wait for that decision.
 
-Contacts can be saved names or emails. Use HH:MM for a specific time.
-Peer sends can require separate approval in ScholarCal.
+You can also start from the Coordinator. **F4** copies its suggestion into a draft. These examples work as direct commands in a new chat.
+
+- `/machine Laptop | codex | How is the build?` selects Codex. Use `claude-code` for Claude Code.
+- `/peer Fran | Are you available next week?` addresses Fran's paired agent.
+- `/meet Fran | 30 | 2027-01-15,2027-01-18 | morning | Check-in` requests a 30-minute meeting. Use 5–480 minutes and up to 14 comma-separated dates. Choose morning, afternoon, evening, night, any or an exact 24-hour time in your time zone. An exact time requires a date.
+- `/thread THREAD_UUID` reads a peer thread, including replies. Press **t** in Contacts to start this command. Expand an answer in Steps to find the thread ID.
+
+Press Enter to review the recipient and request. **y** sends when writes are enabled. **Esc** cancels the review. After submission Esc stops following the request, which may still run. **F5** reviews an interrupted or retryable request with its original ID. Check the status before starting a separate request.
+
+Agent chats keep follow-up messages on the same thread. Slash commands and lane mentions in these chats are literal message text. Replies cannot trigger Coordinator actions or become lane excerpts. Use **Ctrl+N** to return to a new Coordinator chat.
+
+The peer messaging commands require the server's public peer-messages routes. Incoming meeting actions are available only through ScholarCal until the public API exposes them.
+
+#### Read task contracts
+
+The Contacts view lists contracts, including drafts visible to you. Select one and press **c** for the terms and thread. Sending or claiming a contract is outside this view.
+
+On servers requiring a device signature, connect the ScholarCal companion to the same account and set `SCHOLARCAL_MCP_PORT` to its active local bridge port (usually `47821`) before starting Scholar. The companion signs contract reads with its device-bound key. Scholar sends only the read request to the local bridge and keeps your configured API key on the ScholarCal origin. With no port configured, contract reads use the public API directly.

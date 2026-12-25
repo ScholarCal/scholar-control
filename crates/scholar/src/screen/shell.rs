@@ -15,7 +15,8 @@ pub enum View {
     Calendar,
     Lanes,
     Inbox,
-    Machines, Contacts,
+    Machines,
+    Contacts,
     Settings,
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -190,7 +191,9 @@ impl Shell {
     }
     pub fn open(&mut self, v: View) {
         self.view = v;
-        if matches!(v,View::Machines|View::Contacts){self.load_agents();}
+        if matches!(v, View::Machines | View::Contacts) {
+            self.load_agents();
+        }
         self.pane = Pane::Main;
         if matches!(v, View::Lanes | View::Inbox) {
             self.refresh()
@@ -205,15 +208,13 @@ impl Shell {
                 self.paste("\n")
             }
             Action::Command(cmd) => {
+                if self.chats[self.tab].agent.is_some() {
+                    self.new_draft(String::new());
+                }
                 self.open(View::Home);
                 self.paste(cmd)
             }
-            Action::New => {
-                self.chats.push(Default::default());
-                self.drafts.push(String::new());
-                self.tab = self.drafts.len() - 1;
-                self.open(View::Home)
-            }
+            Action::New => self.new_draft(String::new()),
             Action::Tab(i) => {
                 self.tab = i;
                 self.chats[i].unread = 0;
@@ -252,7 +253,8 @@ impl Shell {
             }
             Action::Lanes => self.open(View::Lanes),
             Action::Calendar => self.open(View::Calendar),
-            Action::Machines=>self.open(View::Machines), Action::Contacts=>self.open(View::Contacts),
+            Action::Machines => self.open(View::Machines),
+            Action::Contacts => self.open(View::Contacts),
             Action::Inbox => self.open(View::Inbox),
             Action::Settings => self.open(View::Settings),
             Action::Theme => self.theme.day = !self.theme.day,
@@ -456,7 +458,11 @@ impl Shell {
                         self.calendar.page = Page::Browse;
                         self.calendar.job = Job::Load(self.calendar.first);
                         let c = &mut self.chats[self.tab];
-                        if c.pending.is_some() || c.review.is_some() || !c.held.is_empty() {
+                        if c.agent.is_some()
+                            || c.pending.is_some()
+                            || c.review.is_some()
+                            || !c.held.is_empty()
+                        {
                             self.action(Action::New, wide);
                         } else {
                             c.held = std::mem::take(&mut self.drafts[self.tab]);
@@ -481,9 +487,9 @@ impl Shell {
                 self.quit = true
             }
             _ if self.view == View::Home => self.compose(event),
+            _ if matches!(self.view, View::Machines | View::Contacts) => self.agent_key(k),
             Esc => self.open(View::Home),
             Char('o') if self.view == View::Settings => self.overlap = !self.overlap,
-            _ if matches!(self.view,View::Machines|View::Contacts) => self.agent_key(k),
             _ if self.view == View::Inbox => match k {
                 Up | Down | Tab | BackTab => {
                     self.inbox = step(self.inbox, super::inbox::count(self))
@@ -511,7 +517,11 @@ impl Shell {
                 Char('r') => self.refresh(),
                 Char('e') => {
                     if let Some(l) = self.board.lanes.get(self.selected) {
-                        self.chats[self.tab].target = l.name.clone();
+                        let name = l.name.clone();
+                        if self.chats[self.tab].agent.is_some() {
+                            self.new_draft(String::new());
+                        }
+                        self.chats[self.tab].target = name;
                         self.open(View::Home)
                     }
                 }

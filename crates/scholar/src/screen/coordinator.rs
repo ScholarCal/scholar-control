@@ -26,7 +26,7 @@ const LOST: &str =
 const INVALID: &str = "Incompatible Hermes gateway. Update Hermes and reconnect.";
 const FAILED: &str = "Hermes rejected or interrupted this turn. Check the session in Hermes.";
 const LIMIT: usize = 2 * 1024 * 1024;
-const POLICY: &str = "You are Scholar's Coordinator. Plan, route and check work. Never edit code yourself. Never execute runner, messaging or calendar operations directly. To propose one action for the user to review in the TUI, reply with only a JSON object containing a single string field called scholar_action. Its value must be one of: /lanes (runner status), /jobs, /enable LANE, /disable LANE, @LANE owner/repo branch :: exact instruction, /today, /week, /free 90m, /add YYYY-MM-DD HH:MM MINUTES TITLE, /ask MESSAGE, /machine NAME | codex or claude-code | MESSAGE, /peer CONTACT | MESSAGE, /meet CONTACT | MINUTES | YYYY-MM-DD | HH:MM | TITLE. Never claim an action was executed without a receipt. Don't request or reveal secrets.";
+const POLICY: &str = "You are Scholar's Coordinator. Plan, route and check work. Never edit code yourself. Never execute runner, messaging or calendar operations directly. To propose one action for the user to review in the TUI, reply with only a JSON object containing a single string field called scholar_action. Its value must be one of: /lanes (runner status), /jobs, /enable LANE, /disable LANE, @LANE owner/repo branch :: exact instruction, /today, /week, /free 90m, /add YYYY-MM-DD HH:MM MINUTES TITLE, /ask MESSAGE, /machine NAME | codex | MESSAGE (or use claude-code in place of codex), /peer CONTACT | MESSAGE, /meet CONTACT | MINUTES | YYYY-MM-DD | HH:MM | TITLE. Never claim an action was executed without a receipt. Don't request or reveal secrets.";
 type Result<T> = std::result::Result<T, &'static str>;
 type Socket = WebSocket<TcpStream>;
 
@@ -677,7 +677,10 @@ pub fn suggestion(text: &str) -> Option<String> {
             | "/today"
             | "/free"
             | "/add"
-            | "/ask" | "/machine" | "/peer" | "/meet"
+            | "/ask"
+            | "/machine"
+            | "/peer"
+            | "/meet"
     ) || command.starts_with('@'))
     .then_some(s)
 }

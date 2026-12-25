@@ -1,12 +1,12 @@
 mod actions;
-mod messages;
-mod meetings;
-pub use meetings::*;
-pub use messages::*;
 mod free;
+mod meetings;
+mod messages;
 use super::*;
 pub use actions::{Action, Assistant, Note, ScheduleReview, Undo};
 use chrono::{SecondsFormat, Utc};
+pub use meetings::*;
+pub use messages::*;
 use reqwest::{
     blocking::{Client, RequestBuilder},
     header::AUTHORIZATION,
@@ -65,7 +65,16 @@ fn utc(moment: Moment) -> String {
 
 // Sanitize decoded JSON, including escaped controls and credentials echoed by the server.
 fn sanitize(value: &mut Value, key: &str) {
-    let scrub = |s: &str| clean(s).replace(key, "[redacted]");
+    let scrub = |s: &str| {
+        // Unicode formatting and line separators can reorder a review card.
+        clean(s)
+            .replace(['\u{061c}', '\u{200e}', '\u{200f}'], "")
+            .replace(
+                |c: char| matches!(c,'\u{2028}'..='\u{202e}'|'\u{2066}'..='\u{2069}'),
+                "",
+            )
+            .replace(key, "[redacted]")
+    };
     match value {
         Value::String(s) => *s = scrub(s),
         Value::Array(values) => values.iter_mut().for_each(|v| sanitize(v, key)),
@@ -125,16 +134,28 @@ impl LiveCalendar {
             .collect())
     }
     fn public_json(&self, request: RequestBuilder, write: bool) -> Result<Value> {
-        let (status, response) = self.request(request.header("Accept","application/json"),write)?;
+        let (status, response) =
+            self.request(request.header("Accept", "application/json"), write)?;
         match status {
             200..=299 => self.decode(response),
-            401 => { self.session.disconnect(); Err(Error::InvalidKey) }
+            401 => {
+                self.session.disconnect();
+                Err(Error::InvalidKey)
+            }
             403 => {
                 let body = self.decode(response).unwrap_or_default();
                 match body["code"].as_str() {
-                    Some("VERIFIED_MACHINE_REQUIRED") => Err(Error::Action("Open ScholarCal on this computer and choose Connect this agent.")),
-                    Some(_) => Err(Error::Action("Access denied. Check the device connection and owner approval.")),
-                    None => Err(Error::MissingScope(if write {"agent:write"} else {"agent:read"})),
+                    Some("VERIFIED_MACHINE_REQUIRED") => Err(Error::Action(
+                        "Open ScholarCal on this computer and choose Connect this agent.",
+                    )),
+                    Some(_) => Err(Error::Action(
+                        "Access denied. Check the device connection and owner approval.",
+                    )),
+                    None => Err(Error::MissingScope(if write {
+                        "agent:write"
+                    } else {
+                        "agent:read"
+                    })),
                 }
             }
             429 => Err(Error::RateLimited),

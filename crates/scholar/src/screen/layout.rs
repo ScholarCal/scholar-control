@@ -154,7 +154,7 @@ pub fn draw(f: &mut Frame, s: &mut Shell) {
                 footer = " Enter review  Esc interrupt  F5 Retry  Ctrl+K Search  Ctrl+C Quit"
             }
         }
-        View::Machines|View::Contacts => super::agents::draw(f,body,s),
+        View::Machines | View::Contacts => super::agents::draw(f, body, s),
         View::Calendar => {
             s.calendar.scroll =
                 draw::inside(f, &s.calendar, s.demo, s.theme.mode != Mode::Plain, body);

@@ -15,6 +15,7 @@ pub struct Entry {
     pub text: String,
     pub detail: String,
     pub open: bool,
+    pub untrusted: bool,
 }
 #[derive(Default)]
 pub struct Chat {
@@ -47,6 +48,12 @@ pub struct Chat {
     pub selected: usize,
 }
 impl Chat {
+    pub fn bind(&mut self, recipient: scholar_core::Recipient) {
+        self.target = recipient.label();
+        self.agent = Some(recipient);
+        self.excerpts.clear();
+        self.suggested = None;
+    }
     pub fn destination(&self) -> &str {
         if self.target.is_empty() {
             "Coordinator"
@@ -55,7 +62,14 @@ impl Chat {
         }
     }
     pub fn push(&mut self, text: String, detail: String) {
+        self.append(text, detail, false)
+    }
+    fn external(&mut self, text: String, detail: String) {
+        self.append(text, detail, true)
+    }
+    fn append(&mut self, text: String, detail: String, untrusted: bool) {
         self.log.push(Entry {
+            untrusted,
             text: format!("{}  {}", Local::now().format("%R"), text),
             detail,
             open: false,
@@ -79,7 +93,7 @@ impl Shell {
         }
         let write = !check
             && !(self.demo && matches!(op, Op::Coordinator(_)))
-            && !matches!(op, Op::Today | Op::Week | Op::Free(_));
+            && !matches!(op, Op::Today | Op::Week | Op::Free(_) | Op::PeerThread(_));
         if write && self.readonly {
             self.message = "Read only. Enable writes in Settings.".into();
             return;
@@ -112,7 +126,16 @@ impl Shell {
         c.review = None;
         c.focus = 0;
         c.scroll = 0;
-        c.submitted = std::mem::take(&mut self.drafts[i]);
+        // F5 may retry the previous turn while the composer holds the
+        // next message. The transcript must match the reviewed payload.
+        let replay = match (&op, &c.retry) {
+            (Op::Message(a), Some(Op::Message(b))) => a.message_id == b.message_id,
+            (Op::Meeting(a), Some(Op::Meeting(b))) => a.idempotency_key == b.idempotency_key,
+            _ => false,
+        };
+        if !replay || self.drafts[i] == c.submitted {
+            c.submitted = std::mem::take(&mut self.drafts[i]);
+        }
         if !check && !c.held.is_empty() {
             self.drafts[i] = std::mem::take(&mut c.held);
         }
@@ -124,6 +147,13 @@ impl Shell {
     pub fn update(&mut self, (i, id, result): Update) {
         let c = &mut self.chats[i];
         if id != c.id || c.pending.is_none() {
+            return;
+        }
+        if let Ok(Outcome::Delivery(status, thread)) = result {
+            if thread.is_some() {
+                c.thread = thread;
+            }
+            c.progress = format!("{status}  ·  Esc stops following");
             return;
         }
         if let Ok(Outcome::Progress(text)) = result {
@@ -152,13 +182,19 @@ impl Shell {
         let mut refresh = false;
         let mut restore = false;
         match result {
-            Ok(Outcome::Answer(thread,text))=>{
-                if let Op::Message(m)=op {
-                    c.target=m.recipient.label();
-                    c.agent=Some(m.recipient);
-                    c.thread=Some(thread);
-                }
-                c.push(text,String::new())
+            Ok(Outcome::Answer(thread, text)) => {
+                c.thread = Some(thread);
+                // Never parse an agent answer as a Coordinator suggestion.
+                c.external(text, format!("Thread {thread}"))
+            }
+            Ok(Outcome::History(text)) => c.external(text, String::new()),
+            Ok(Outcome::Meeting(receipt)) => {
+                restore =
+                    receipt.starts_with("needs_clarification") || receipt.starts_with("not_sent");
+                c.external(
+                    format!("Meeting · {receipt}"),
+                    format!("meeting-requests  {elapsed} ms"),
+                )
             }
             Ok(Outcome::Coordinated(text)) => {
                 c.suggested = super::coordinator::suggestion(&text);
@@ -269,6 +305,11 @@ impl Shell {
                     msg += "\nCheck Calendar. Supply the time in /add only if unbooked."
                 }
                 if matches!(op, Op::Lane(_) | Op::Today | Op::Week | Op::Free(_))
+                    || matches!(op, Op::Message(_))
+                        && matches!(
+                            e,
+                            Error::Http(_) | Error::MissingScope(_) | Error::InvalidKey
+                        )
                     || matches!(
                         e,
                         Error::Network
@@ -278,7 +319,13 @@ impl Shell {
                             | Error::Http(500..)
                     )
                 {
-                    msg += "\nCheck Calendar or Jobs first. F5 reviews the same request. Replay may be uncertain.";
+                    msg += if matches!(op, Op::PeerThread(_)) {
+                        "\nF5 reviews the thread lookup."
+                    } else if matches!(op, Op::Message(_) | Op::Meeting(_)) {
+                        "\nF5 reviews the same request with its original ID."
+                    } else {
+                        "\nCheck Calendar or Jobs first. F5 reviews the same request. Replay may be uncertain."
+                    };
                     c.retry = Some(op);
                 }
                 restore = true;
@@ -310,7 +357,12 @@ impl Shell {
                 .filter(|op| !matches!(op, Op::Coordinator(_)));
             c.progress.clear();
             c.push(
-                "May still be running. Check Jobs or Calendar.".into(),
+                if matches!(c.retry, Some(Op::Message(_) | Op::Meeting(_))) {
+                    "Stopped following. Delivery may continue. F5 reviews the original request."
+                        .into()
+                } else {
+                    "May still be running. Check Jobs or Calendar.".into()
+                },
                 String::new(),
             );
             if self.drafts[self.tab].is_empty() {
@@ -342,13 +394,37 @@ impl Shell {
             return;
         }
         if raw.is_empty() {
+            if c.agent.is_some() {
+                self.message = "Write a message first.".into();
+                return;
+            }
             self.open(View::Lanes);
             return;
         }
-        if c.agent.is_some() || matches!(raw.split_whitespace().next(),Some("/machine"|"/peer"|"/meet")){
-            match super::agents::parse(raw,c.agent.clone(),c.thread){
-                Ok(op)=>c.review(op),
-                Err(e)=>self.message=e.to_string()
+        if c.agent.is_some()
+            || matches!(
+                raw.split_whitespace().next(),
+                Some("/machine" | "/peer" | "/meet")
+            )
+        {
+            match super::agents::parse(raw, c.agent.clone(), c.thread) {
+                Ok(Op::Message(req)) if c.agent.is_none() => {
+                    // A routed message gets its own destination. Keep the
+                    // originating Coordinator session and transcript intact.
+                    self.drafts[i].clear();
+                    c.cursor = 0;
+                    if !c.log.is_empty() || !c.target.is_empty() {
+                        self.new_draft(req.message.clone());
+                    } else {
+                        self.drafts[i] = req.message.clone();
+                        c.cursor = self.drafts[i].len();
+                    }
+                    let chat = &mut self.chats[self.tab];
+                    chat.bind(req.recipient.clone());
+                    chat.review(Op::Message(req));
+                }
+                Ok(op) => c.review(op),
+                Err(e) => self.message = e.to_string(),
             }
             return;
         }
@@ -403,6 +479,13 @@ impl Shell {
                 self.review();
                 return;
             }
+            "/thread" => match arg.parse() {
+                Ok(id) => Op::PeerThread(id),
+                Err(_) => {
+                    self.message = "Use /thread THREAD_UUID".into();
+                    return;
+                }
+            },
             "/recover" => Op::Coordinator(super::coordinator::Request {
                 recover: true,
                 ..c.hermes.clone()
@@ -485,7 +568,7 @@ impl Shell {
                 }
                 let mut brief = body.to_owned();
                 for &index in &c.excerpts {
-                    if let Some(entry) = c.log.get(index) {
+                    if let Some(entry) = c.log.get(index).filter(|e| !e.untrusted) {
                         brief.push_str("\n\nSelected excerpt\n");
                         brief.push_str(&entry.text);
                     }
@@ -510,7 +593,9 @@ impl Shell {
             return;
         }
         match op {
-            Op::Today | Op::Week | Op::Free(_) | Op::Coordinator(_) => self.submit(op, false),
+            Op::Today | Op::Week | Op::Free(_) | Op::PeerThread(_) | Op::Coordinator(_) => {
+                self.submit(op, false)
+            }
             Op::Book(..) => self.submit(op, true),
             _ => c.review(op),
         }

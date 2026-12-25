@@ -114,27 +114,34 @@ pub fn draw(f: &mut Frame, a: Rect, s: &Shell, op: &Op) {
         Op::Undo(w) => {
             format!("Undo workflow {w}?\nCancel its created events within seven days of creation.")
         }
-        Op::Message(m)=>format!("Send to {}\n{}",m.recipient.label(),m.payload()),
-        Op::Meeting(m)=>format!("Request meeting\n{}",serde_json::to_string(m).unwrap()),
+        Op::Message(m) => format!(
+            "Send to {}\n{}",
+            m.recipient.label(),
+            serde_json::to_string_pretty(&m.payload()).unwrap()
+        ),
+        Op::Meeting(m) => format!(
+            "Request meeting with {}\n{}",
+            m.contact,
+            serde_json::to_string_pretty(m).unwrap()
+        ),
         Op::Lane(b) => b.preview(),
         _ => "Retry read?".into(),
     };
-    line(
-        f,
-        a,
-        0,
-        format!(
-            " REVIEW  {}  /  {}  /  Over clashes {}",
+    let permission = if s.readonly { "Read only" } else { "Writes on" };
+    let heading = match op {
+        Op::Message(_) => format!(" REVIEW  Agent message  /  {permission}"),
+        Op::Meeting(_) => format!(" REVIEW  Meeting request  /  {permission}"),
+        _ => format!(
+            " REVIEW  {}  /  {permission}  /  Over clashes {}",
             if matches!(op, Op::Lane(_)) {
                 "Runner"
             } else {
                 "ScholarCal"
             },
-            if s.readonly { "Read only" } else { "Writes on" },
             if s.overlap { "ON" } else { "off" }
         ),
-        s.theme.accent(),
-    );
+    };
+    line(f, a, 0, heading, s.theme.accent());
     let lines = rows(&text, a.width as usize - 3);
     let height = a.height as usize - 3;
     let skip = c.offset.min(lines.len().saturating_sub(height));
