@@ -2,9 +2,9 @@ use super::{brand, layout::line, shell::*, theme::Mode};
 use crossterm::event::{KeyCode::*, KeyEvent, KeyModifiers};
 use ratatui::{Frame, layout::Rect, style::Color};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
-pub const COMMANDS: [&str; 14] = [
+pub const COMMANDS: [&str; 17] = [
     "/today", "/week", "/free", "/add", "/ask", "/note", "/undo", "/lanes", "/jobs", "/handoff",
-    "/enable", "/disable", "/recover", "/contact",
+    "/enable", "/disable", "/recover", "/machine", "/peer", "/meet", "/contact",
 ];
 pub fn rows(s: &str, width: usize) -> Vec<String> {
     let mut out = vec![String::new()];

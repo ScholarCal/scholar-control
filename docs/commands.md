@@ -185,3 +185,17 @@ scholar
 ```
 
 Scholar detects this layout when present. Otherwise it uses the current folder and the installed coordination CLI. Runner operations use the selected checkout and never start a dispatch loop. The inspector shows available usage windows and sample age. A device name is resolved once per session when available, otherwise a shortened identifier is shown.
+
+### Machines and Contacts / A2A
+
+Ctrl+B opens Machines. Pick a runtime with the arrows and press Enter.
+Ctrl+A opens Contacts / A2A. Press Enter for a paired agent or m for a
+meeting. Use r to refresh. Enter reviews a draft and y confirms when writes
+are enabled. F5 reviews a failed request with the same message ID.
+
+- `/machine Laptop | codex | How is the build?`
+- `/peer Fran | Are you available next week?`
+- `/meet Fran | 30 | 2027-01-15,2027-01-18 | morning | Check-in`
+
+Contacts can be saved names or emails. Use HH:MM for a specific time.
+Peer sends can require separate approval in ScholarCal.

@@ -114,6 +114,8 @@ pub fn draw(f: &mut Frame, a: Rect, s: &Shell, op: &Op) {
         Op::Undo(w) => {
             format!("Undo workflow {w}?\nCancel its created events within seven days of creation.")
         }
+        Op::Message(m)=>format!("Send to {}\n{}",m.recipient.label(),m.payload()),
+        Op::Meeting(m)=>format!("Request meeting\n{}",serde_json::to_string(m).unwrap()),
         Op::Lane(b) => b.preview(),
         _ => "Retry read?".into(),
     };

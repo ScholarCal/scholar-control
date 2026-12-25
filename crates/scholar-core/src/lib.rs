@@ -10,7 +10,7 @@ mod session;
 
 pub use booking::{Agenda, AuditLog, Observer};
 pub use demo::DemoCalendar;
-pub use live::{Action, Assistant, LiveCalendar, Note, ScheduleReview, Undo};
+pub use live::{Contract, MeetingRequest, Device, Recipient, AgentMessage, Action, Assistant, LiveCalendar, Note, ScheduleReview, Undo};
 pub use session::{Access, Session};
 
 use chrono::{DateTime, Local};

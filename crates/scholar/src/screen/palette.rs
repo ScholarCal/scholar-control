@@ -9,7 +9,7 @@ pub enum Action {
     Jump,
     Calendar,
     Lanes,
-    Inbox,
+    Inbox, Machines, Contacts,
     Theme,
     Settings,
     Menu,
@@ -34,6 +34,7 @@ impl Action {
             Self::Help => "Keyboard shortcuts".into(),
             Self::Calendar => "Calendar".into(),
             Self::Lanes => "Lanes".into(),
+            Self::Machines=>"Machines".into(), Self::Contacts=>"Contacts / A2A".into(),
             Self::Inbox => {
                 let n: usize = s.chats.iter().map(|c| c.unread).sum();
                 if n == 0 {
@@ -71,7 +72,7 @@ impl Action {
 }
 pub fn menu(s: &Shell) -> Vec<Action> {
     use Action::*;
-    let mut items = vec![New, Search, Calendar, Lanes, Inbox];
+    let mut items = vec![New, Search, Calendar, Lanes, Inbox, Machines, Contacts];
     items.extend((0..s.drafts.len()).rev().map(Action::Tab));
     items.extend([Theme, Settings]);
     items

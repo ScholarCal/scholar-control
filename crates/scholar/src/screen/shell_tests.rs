@@ -352,6 +352,7 @@ fn shortcuts_from_every_pane_keep_drafts_and_show_in_help() {
             ('o', View::Calendar),
             ('l', View::Lanes),
             ('e', View::Inbox),
+            ('b',View::Machines), ('a',View::Contacts),
             ('g', View::Settings),
         ] {
             ctrl(&mut s, key);
@@ -419,6 +420,7 @@ fn sidebar_keeps_every_key_right_aligned_even_with_long_drafts() {
         ("Calendar", "Ctrl+O"),
         ("Lanes", "Ctrl+L"),
         ("Jobs / Inbox", "Ctrl+E"),
+        ("Machines","Ctrl+B"), ("Contacts / A2A","Ctrl+A"),
         ("Settings", "Ctrl+G"),
         ("Theme", "Ctrl+T"),
     ] {

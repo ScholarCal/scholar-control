@@ -1,4 +1,8 @@
 mod actions;
+mod messages;
+mod meetings;
+pub use meetings::*;
+pub use messages::*;
 mod free;
 use super::*;
 pub use actions::{Action, Assistant, Note, ScheduleReview, Undo};
@@ -119,6 +123,23 @@ impl LiveCalendar {
                 Some((id.to_owned(), name.to_owned()))
             })
             .collect())
+    }
+    fn public_json(&self, request: RequestBuilder, write: bool) -> Result<Value> {
+        let (status, response) = self.request(request.header("Accept","application/json"),write)?;
+        match status {
+            200..=299 => self.decode(response),
+            401 => { self.session.disconnect(); Err(Error::InvalidKey) }
+            403 => {
+                let body = self.decode(response).unwrap_or_default();
+                match body["code"].as_str() {
+                    Some("VERIFIED_MACHINE_REQUIRED") => Err(Error::Action("Open ScholarCal on this computer and choose Connect this agent.")),
+                    Some(_) => Err(Error::Action("Access denied. Check the device connection and owner approval.")),
+                    None => Err(Error::MissingScope(if write {"agent:write"} else {"agent:read"})),
+                }
+            }
+            429 => Err(Error::RateLimited),
+            _ => Err(Error::Http(status)),
+        }
     }
     fn send<T: DeserializeOwned>(&self, request: RequestBuilder, write: bool) -> Result<T> {
         let (status, response) = self.request(request, write)?;

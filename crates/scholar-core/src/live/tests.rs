@@ -19,12 +19,12 @@ fn request() -> EventRequest {
     EventRequest::new("Lab".into(), start(), end(), Some("Hall".into())).unwrap()
 }
 
-struct Call {
-    method: String,
-    path: String,
-    body: Value,
+pub(super) struct Call {
+    pub(super) method: String,
+    pub(super) path: String,
+    pub(super) body: Value,
 }
-fn fake(access: Access, replies: Vec<(u16, String)>) -> (LiveCalendar, JoinHandle<Vec<Call>>) {
+pub(super) fn fake(access: Access, replies: Vec<(u16, String)>) -> (LiveCalendar, JoinHandle<Vec<Call>>) {
     let server = Server::http("127.0.0.1:0").unwrap();
     let base = format!("http://{}/api/public/v1", server.server_addr());
     let session = Session::default();

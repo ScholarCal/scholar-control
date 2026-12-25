@@ -5,6 +5,7 @@ use uuid::Uuid;
 #[derive(Clone)]
 pub enum Op {
     Coordinator(coordinator::Request),
+    Message(scholar_core::AgentMessage), Meeting(scholar_core::MeetingRequest),
     Today,
     Week,
     Free(u32),
@@ -15,6 +16,7 @@ pub enum Op {
     Lane(Brief),
 }
 pub enum Work {
+    Directory(bool,mpsc::SyncSender<Result<super::agents::Rows>>),
     Calendar(Job),
     Devices(mpsc::SyncSender<std::collections::HashMap<String, String>>),
     Chat(Box<Turn>),
@@ -27,6 +29,7 @@ pub struct Turn {
     pub check: bool,
 }
 pub enum Outcome {
+    Answer(Uuid,String),
     Step(String, String),
     Question(coordinator::Prompt),
     Coordinated(String),
@@ -275,7 +278,7 @@ pub fn worker(
         {
             continue;
         }
-        if matches!(&job,Work::Chat(t) if matches!(t.op,Op::Lane(_) | Op::Coordinator(_))) {
+        if matches!(&job,Work::Chat(t) if matches!(t.op,Op::Lane(_) | Op::Coordinator(_) | Op::Message(_) | Op::Meeting(_))) {
             let Work::Chat(t) = job else { unreachable!() };
             if slots.fetch_add(1, Ordering::Relaxed) < 8 {
                 let (slots, tx, ui) = (slots.clone(), tx.clone(), ui.clone());
@@ -283,7 +286,8 @@ pub fn worker(
                     if matches!(t.op, Op::Coordinator(_)) {
                         coordinator::follow(*t, demo, tx, ui);
                     } else {
-                        follow(*t, demo, tx, ui);
+                        if matches!(t.op,Op::Lane(_)){follow(*t, demo, tx, ui);} else {super::agents::follow(*t,demo,tx,ui);}
+
                     }
                     slots.fetch_sub(1, Ordering::Relaxed);
                 });
@@ -307,6 +311,14 @@ pub fn worker(
             Ok::<_, Error>(())
         };
         match job {
+            Work::Directory(machines,sender)=>{
+                let r=get().and_then(|_|{
+                    let api=live.as_ref().unwrap().calendar();
+                    if machines {api.devices().map(super::agents::Rows::Machines)}
+                    else {api.list_contracts().map(super::agents::Rows::Contracts)}
+                });
+                let _=sender.try_send(r);
+            }
             Work::Devices(sender) => {
                 if !demo
                     && get().is_ok()

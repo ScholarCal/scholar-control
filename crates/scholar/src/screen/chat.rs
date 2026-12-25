@@ -18,6 +18,8 @@ pub struct Entry {
 }
 #[derive(Default)]
 pub struct Chat {
+    pub agent: Option<scholar_core::Recipient>,
+    pub thread: Option<Uuid>,
     pub log: Vec<Entry>,
     pub target: String,
     pub hermes: super::coordinator::Request,
@@ -150,6 +152,14 @@ impl Shell {
         let mut refresh = false;
         let mut restore = false;
         match result {
+            Ok(Outcome::Answer(thread,text))=>{
+                if let Op::Message(m)=op {
+                    c.target=m.recipient.label();
+                    c.agent=Some(m.recipient);
+                    c.thread=Some(thread);
+                }
+                c.push(text,String::new())
+            }
             Ok(Outcome::Coordinated(text)) => {
                 c.suggested = super::coordinator::suggestion(&text);
                 let answer = if let Some(ref s) = c.suggested {
@@ -333,6 +343,13 @@ impl Shell {
         }
         if raw.is_empty() {
             self.open(View::Lanes);
+            return;
+        }
+        if c.agent.is_some() || matches!(raw.split_whitespace().next(),Some("/machine"|"/peer"|"/meet")){
+            match super::agents::parse(raw,c.agent.clone(),c.thread){
+                Ok(op)=>c.review(op),
+                Err(e)=>self.message=e.to_string()
+            }
             return;
         }
         let (cmd, arg) = raw

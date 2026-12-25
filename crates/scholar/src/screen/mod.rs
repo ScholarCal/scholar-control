@@ -1,3 +1,4 @@
+mod agents;
 mod brand;
 mod brand_frames;
 mod cards;
@@ -216,6 +217,7 @@ pub fn run(demo: bool, still: bool) -> io::Result<()> {
             s.update(update);
             dirty = true;
         }
+        dirty |= s.read_agents();
         let show = s.visible(size.width >= 132);
         if !demo && show && (!visible || Instant::now() >= next) {
             s.refresh();

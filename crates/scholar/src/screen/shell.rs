@@ -15,6 +15,7 @@ pub enum View {
     Calendar,
     Lanes,
     Inbox,
+    Machines, Contacts,
     Settings,
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -33,6 +34,7 @@ pub enum Dialog {
     Confirm,
 }
 pub struct Shell {
+    pub agents: super::agents::Directory,
     pub demo: bool,
     pub models: Vec<String>,
     pub contacts: Vec<String>,
@@ -79,6 +81,7 @@ impl Shell {
                 .collect::<Vec<_>>()
         };
         Self {
+            agents: Default::default(),
             models: if demo {
                 vec![]
             } else {
@@ -187,6 +190,7 @@ impl Shell {
     }
     pub fn open(&mut self, v: View) {
         self.view = v;
+        if matches!(v,View::Machines|View::Contacts){self.load_agents();}
         self.pane = Pane::Main;
         if matches!(v, View::Lanes | View::Inbox) {
             self.refresh()
@@ -248,6 +252,7 @@ impl Shell {
             }
             Action::Lanes => self.open(View::Lanes),
             Action::Calendar => self.open(View::Calendar),
+            Action::Machines=>self.open(View::Machines), Action::Contacts=>self.open(View::Contacts),
             Action::Inbox => self.open(View::Inbox),
             Action::Settings => self.open(View::Settings),
             Action::Theme => self.theme.day = !self.theme.day,
@@ -478,6 +483,7 @@ impl Shell {
             _ if self.view == View::Home => self.compose(event),
             Esc => self.open(View::Home),
             Char('o') if self.view == View::Settings => self.overlap = !self.overlap,
+            _ if matches!(self.view,View::Machines|View::Contacts) => self.agent_key(k),
             _ if self.view == View::Inbox => match k {
                 Up | Down | Tab | BackTab => {
                     self.inbox = step(self.inbox, super::inbox::count(self))
